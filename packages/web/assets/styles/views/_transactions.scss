@@ -1,2 +1,38 @@
-// Transactions view uses the shared .view wrapper and TransactionList component.
-// No additional view-specific styles needed here.
+// ── Transactions view ─────────────────────────────────────────────────────
+// The list sits inside a flush Panel, so the list drops its own card chrome
+// (avoids a card-in-card look) and aligns with the panel's 18px gutters.
+
+.tx-panel {
+  .tx-list {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0 18px;
+  }
+
+  .tx-empty {
+    padding: 18px;
+    text-align: left;
+  }
+
+  &__count {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+// Ghost button used as a page-header action (a router Link).
+.tx-head-action {
+  min-height: 36px;
+  padding: 7px 14px;
+  font-size: 14px;
+}
+
+@media (max-width: 640px) {
+  .tx-panel .tx-list {
+    padding: 0 14px;
+  }
+}

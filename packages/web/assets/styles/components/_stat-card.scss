@@ -3,22 +3,36 @@
 .stat-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 20px 24px;
-  min-width: 160px;
+  border-radius: var(--radius);
+  padding: 18px 22px;
+  min-width: 180px;
+  box-shadow: var(--shadow-surface);
+
+  &__top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
 
   &__label {
-    margin: 0 0 4px;
-    font-size: 0.8rem;
+    margin: 0;
+    font-size: 11px;
+    font-weight: 650;
     color: var(--text-muted);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.075em;
   }
 
   &__value {
     margin: 0;
-    font-size: 1.6rem;
-    font-weight: 700;
+    font-family: var(--serif);
+    font-size: 32px;
+    font-weight: 500;
+    letter-spacing: -0.035em;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
     // colour is set inline (dynamic per-card prop)
   }
 
@@ -34,7 +48,22 @@
 @media (max-width: 640px) {
   .stat-card {
     min-width: 0;
-    flex: 1 1 calc(50% - 8px);
     padding: 14px 16px;
+  }
+
+  .stat-card__label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    letter-spacing: 0.05em;
+  }
+
+  .stat-card__value {
+    font-size: 24px;
+    white-space: nowrap;
+  }
+
+  .stat-card .tile {
+    width: 26px;
+    height: 26px;
   }
 }

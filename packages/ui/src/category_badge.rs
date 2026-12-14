@@ -2,6 +2,7 @@ use api::models::Category;
 use dioxus::prelude::*;
 
 use crate::format::{contrast_text, hover_filter};
+use crate::use_lang;
 
 /// A small colored pill showing a category name.
 #[component]
@@ -27,7 +28,8 @@ pub fn CategoryBadge(category: Category) -> Element {
 /// A faint grey badge for unprocessed transactions.
 #[component]
 pub fn UnprocessedBadge() -> Element {
+    let l = use_lang();
     rsx! {
-        span { class: "badge badge--unprocessed", "Unprocessed" }
+        span { class: "badge badge--unprocessed", {l.t("Unprocessed", "Okategoriserad")} }
     }
 }

@@ -2,6 +2,9 @@ use api::models::CreateTransactionRequest;
 use dioxus::prelude::*;
 use rust_decimal::Decimal;
 
+use crate::i18n::use_lang;
+use crate::Icon;
+
 /// Form for entering a single transaction manually.
 ///
 /// Submits a `CreateTransactionRequest` so the caller can persist it. The
@@ -29,6 +32,7 @@ pub fn ManualTransactionForm(
         source: "manual".to_string(),
     };
 
+    let l = use_lang();
     let mut state = use_signal(|| initial.clone());
     let mut error: Signal<Option<String>> = use_signal(|| None);
 
@@ -38,11 +42,14 @@ pub fn ManualTransactionForm(
         let parsed_amount = match state().amount.replace(',', ".").parse::<Decimal>() {
             Ok(v) if !v.is_zero() => v,
             Ok(_) => {
-                error.set(Some("Amount cannot be zero".to_string()));
+                error.set(Some(
+                    l.t("Amount cannot be zero", "Beloppet får inte vara noll")
+                        .to_string(),
+                ));
                 return;
             }
             Err(_) => {
-                error.set(Some("Invalid amount".to_string()));
+                error.set(Some(l.t("Invalid amount", "Ogiltigt belopp").to_string()));
                 return;
             }
         };
@@ -53,7 +60,13 @@ pub fn ManualTransactionForm(
             match chrono::NaiveDate::parse_from_str(state().date.trim(), "%Y-%m-%d") {
                 Ok(d) => Some(d),
                 Err(_) => {
-                    error.set(Some("Invalid date format. Use YYYY-MM-DD".to_string()));
+                    error.set(Some(
+                        l.t(
+                            "Invalid date format. Use YYYY-MM-DD",
+                            "Ogiltigt datum. Använd ÅÅÅÅ-MM-DD",
+                        )
+                        .to_string(),
+                    ));
                     return;
                 }
             }
@@ -61,19 +74,31 @@ pub fn ManualTransactionForm(
 
         let description = state().description.trim().to_string();
         if description.is_empty() {
-            error.set(Some("Description cannot be empty".to_string()));
+            error.set(Some(
+                l.t(
+                    "Description cannot be empty",
+                    "Beskrivningen får inte vara tom",
+                )
+                .to_string(),
+            ));
             return;
         }
 
         let source = state().source.trim().to_string();
         if source.is_empty() {
-            error.set(Some("Source cannot be empty".to_string()));
+            error.set(Some(
+                l.t("Source cannot be empty", "Källan får inte vara tom")
+                    .to_string(),
+            ));
             return;
         }
 
         let currency = state().currency.trim().to_ascii_uppercase().to_string();
         if currency.is_empty() {
-            error.set(Some("Currency cannot be empty".to_string()));
+            error.set(Some(
+                l.t("Currency cannot be empty", "Valutan får inte vara tom")
+                    .to_string(),
+            ));
             return;
         }
 
@@ -97,10 +122,10 @@ pub fn ManualTransactionForm(
 
     rsx! {
         div {
-            class: "form-card",
+            class: "manual-form",
             div {
                 class: "form-field",
-                label { class: "form-label", "Date" }
+                label { class: "form-label", {l.t("Date", "Datum")} }
                 input {
                     r#type: "date",
                     class: "input-std input-std--full",
@@ -108,43 +133,40 @@ pub fn ManualTransactionForm(
                     value: state().date,
                     oninput: move |e| { state.write().date = e.value(); },
                 }
-                p { class: "field-hint", "Leave blank to create a pending transaction." }
+                p { class: "field-hint", {l.t("Leave blank to create a pending transaction.", "Lämna tomt för att skapa en väntande transaktion.")} }
             }
             div {
                 class: "form-field",
-                style: "margin-top: 12px;",
-                label { class: "form-label", "Description" }
+                label { class: "form-label", {l.t("Description", "Beskrivning")} }
                 input {
                     r#type: "text",
                     class: "input-std input-std--full",
                     disabled: loading,
                     value: state().description,
-                    placeholder: "e.g. Grocery store",
+                    placeholder: l.t("e.g. Grocery store", "t.ex. Matbutik"),
                     oninput: move |e| { state.write().description = e.value(); },
                 }
             }
             div {
                 class: "form-field",
-                style: "margin-top: 12px;",
-                label { class: "form-label", "Amount" }
+                label { class: "form-label", {l.t("Amount", "Belopp")} }
                 input {
                     r#type: "text",
                     inputmode: "decimal",
                     class: "input-std input-std--full",
                     disabled: loading,
                     value: state().amount,
-                    placeholder: "e.g. -123.45",
+                    placeholder: l.t("e.g. -123.45", "t.ex. -123,45"),
                     oninput: move |e| { state.write().amount = e.value(); },
                 }
-                p { class: "field-hint", "Negative for expenses, positive for income." }
+                p { class: "field-hint", {l.t("Negative for expenses, positive for income.", "Negativt för utgifter, positivt för inkomster.")} }
             }
             div {
                 class: "form-row",
-                style: "margin-top: 12px;",
                 div {
                     class: "form-field",
                     style: "flex: 1;",
-                    label { class: "form-label", "Currency" }
+                    label { class: "form-label", {l.t("Currency", "Valuta")} }
                     input {
                         r#type: "text",
                         class: "input-std input-std--full",
@@ -156,7 +178,7 @@ pub fn ManualTransactionForm(
                 div {
                     class: "form-field",
                     style: "flex: 1;",
-                    label { class: "form-label", "Source" }
+                    label { class: "form-label", {l.t("Source", "Källa")} }
                     input {
                         r#type: "text",
                         class: "input-std input-std--full",
@@ -167,14 +189,14 @@ pub fn ManualTransactionForm(
                 }
             }
             if let Some(err) = error() {
-                p { class: "form-error", style: "margin-top: 12px;", "{err}" }
+                p { class: "form-error", "{err}" }
             }
             button {
                 class: "btn-primary",
-                style: "margin-top: 16px;",
                 disabled: loading,
                 onclick: submit,
-                "Add transaction"
+                Icon { name: "plus" }
+                {l.t("Add transaction", "Lägg till transaktion")}
             }
         }
     }

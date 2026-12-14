@@ -1,88 +1,107 @@
-// ── Button transition (applied to all buttons) ────────────────────────────
+// ── Buttons ───────────────────────────────────────────────────────────────
+// Forest-green primary, paper-coloured secondary controls with a hairline
+// border, soft olive hover. Matches Moonlit / MoonTeach.
 
 button {
   transition:
-    filter 0.15s ease,
-    transform 0.1s ease,
+    transform 0.12s ease,
     background-color 0.15s ease,
     border-color 0.15s ease,
     color 0.15s ease,
     box-shadow 0.15s ease;
 }
 
-// ── Solid primary (dark navy) ─────────────────────────────────────────────
+// ── Solid primary (forest) ────────────────────────────────────────────────
 
 .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
   padding: 7px 14px;
-  background: #1e293b;
-  color: #f1f5f9;
-  border: none;
-  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  font-size: 0.85rem;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 650;
   white-space: nowrap;
+  box-shadow:
+    0 2px 6px #34462e29,
+    inset 0 1px 0 #ffffff24;
+
+  &:hover:not(:disabled) {
+    background: var(--forest-deep);
+    border-color: var(--forest-deep);
+  }
 
   &--sm {
-    padding: 5px 14px;
-    border-radius: 6px;
-    font-size: 0.8rem;
+    min-height: 32px;
+    padding: 5px 12px;
+    font-size: 13px;
   }
   &--xs {
-    padding: 5px 14px;
-    border-radius: 6px;
-    font-size: 0.78rem;
+    min-height: 30px;
+    padding: 4px 12px;
+    font-size: 13px;
   }
   &--full {
     width: 100%;
   }
 }
 
-// ── Ghost / outline ───────────────────────────────────────────────────────
+// ── Secondary / outline ───────────────────────────────────────────────────
+
+.btn-ghost,
+.btn-toggle,
+.btn-undo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+}
 
 .btn-ghost {
-  background: transparent;
-  color: var(--text-muted);
-  border: 1px solid var(--border-input);
-  border-radius: 6px;
-  cursor: pointer;
   padding: 5px 12px;
-  font-size: 0.8rem;
+  font-size: 13px;
 
   &--sm {
     padding: 3px 10px;
-    font-size: 0.75rem;
+    font-size: 12px;
   }
   &--xs {
     padding: 2px 8px;
-    font-size: 0.72rem;
+    font-size: 12px;
   }
 }
 
-// ── Toggle (show / hide panels) ───────────────────────────────────────────
-
+// Toggle (show / hide panels)
 .btn-toggle {
-  padding: 8px 16px;
-  background: var(--border);
-  color: var(--text-primary);
-  border: 1px solid var(--border-input);
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 0.85rem;
+  min-height: 36px;
+  padding: 7px 14px;
+  font-size: 14px;
   margin-bottom: 16px;
 }
 
-// ── Undo ──────────────────────────────────────────────────────────────────
-
+// Undo
 .btn-undo {
+  min-height: 34px;
   padding: 6px 14px;
-  background: transparent;
-  color: var(--text-secondary);
-  border: 1px solid var(--border-input);
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 0.82rem;
-  font-weight: 500;
+  font-size: 13px;
 }
 
 // ── Borderless text button ────────────────────────────────────────────────
@@ -90,76 +109,52 @@ button {
 .btn-text {
   background: transparent;
   border: none;
-  color: var(--text-muted);
-  font-size: 0.78rem;
+  color: var(--forest-ink);
+  font-size: 13px;
+  font-weight: 620;
   cursor: pointer;
   padding: 4px 0;
+
+  &:hover:not(:disabled) {
+    text-decoration: underline;
+  }
 }
 
 // ── Danger / destructive ──────────────────────────────────────────────────
 
 .btn-danger {
   background: transparent;
-  color: #dc2626;
-  border: 1px solid #fecaca;
-  border-radius: 6px;
+  color: var(--danger);
+  border: 1px solid var(--danger-line);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   padding: 3px 10px;
-  font-size: 0.75rem;
+  font-size: 12px;
+  font-weight: 600;
+
+  &:hover:not(:disabled) {
+    background: var(--danger-soft);
+    border-color: var(--danger);
+  }
 
   &--xs {
     padding: 2px 8px;
-    font-size: 0.72rem;
+    font-size: 12px;
   }
 }
 
-// ── Hover / active effects ────────────────────────────────────────────────
+// ── Press & disabled ──────────────────────────────────────────────────────
 
-// Solid / toggle-style — lighten + lift
-button:hover:not(:disabled):not(.btn-ghost):not(.btn-danger):not(.btn-text) {
-  filter: brightness(1.55);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
-}
-
-// Ghost-style — same brightness approach
-.btn-ghost:hover:not(:disabled),
-.btn-toggle:hover:not(:disabled),
-.btn-undo:hover:not(:disabled) {
-  filter: brightness(1.55);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
-}
-
-// In dark mode a 1.55× brighten washes already-light buttons out to near-white.
-// Use a gentler lift so the hover stays visible without blowing out.
-[data-theme="dark"] button:hover:not(:disabled):not(.btn-ghost):not(.btn-danger):not(.btn-text),
-[data-theme="dark"] .btn-ghost:hover:not(:disabled),
-[data-theme="dark"] .btn-toggle:hover:not(:disabled),
-[data-theme="dark"] .btn-undo:hover:not(:disabled) {
-  filter: brightness(1.2);
-}
-
-// Danger — red fill
-.btn-danger:hover:not(:disabled) {
-  background-color: #fef2f2 !important;
-  border-color: #f87171 !important;
-  color: #b91c1c !important;
-}
-
-// Press feedback
 button:active:not(:disabled) {
-  filter: brightness(0.88);
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 
-// Disabled — dim and block interaction (no global rule existed before)
 button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
 // ── Mobile touch targets (≤ 640 px) ──────────────────────────────────────
-// Minimum 44 px tap area on solid/ghost buttons; slightly relaxed for small
-// utility buttons so they don't blow up the layout.
 
 @media (max-width: 640px) {
   .btn-primary {
@@ -184,17 +179,12 @@ button:disabled {
     }
   }
 
-  .btn-undo {
-    min-height: 40px;
-    padding: 8px 14px;
-  }
-
+  .btn-undo,
   .btn-danger {
     min-height: 40px;
     padding: 8px 12px;
   }
 
-  // Easier tap area without visually enlarging the text link
   .btn-text {
     padding: 10px 0;
   }

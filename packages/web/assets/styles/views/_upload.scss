@@ -1,37 +1,64 @@
-// ── Manual entry section on the upload page ─────────────────────────────
+// ── Bank file panel ───────────────────────────────────────────────────────
 
-.manual-entry {
-  margin-top: 40px;
-  padding-top: 28px;
-  border-top: 1px solid var(--border);
+.upload-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 14px;
+  align-items: end;
+}
 
-  &__title {
-    margin: 0 0 16px;
-    font-size: 1.1rem;
-    font-weight: 700;
-    color: var(--text-primary);
+.upload-status {
+  margin: 12px 0 0;
+}
+
+.upload-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+@media (max-width: 640px) {
+  .upload-fields {
+    grid-template-columns: 1fr;
   }
 
+  .upload-actions .btn-primary {
+    width: 100%;
+  }
+}
+
+// ── Manual entry panel ────────────────────────────────────────────────────
+
+.manual-entry {
+  // Segmented pill control, as in Moonlit's journal tabs
   &__tabs {
-    display: flex;
-    gap: 8px;
+    display: inline-flex;
+    gap: 2px;
+    padding: 4px;
     margin-bottom: 16px;
+    background: var(--bg-card-alt);
+    border: 1px solid var(--border);
+    border-radius: 999px;
   }
 
   &__tab {
-    padding: 6px 12px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--bg-card);
-    color: var(--text-secondary);
-    font-size: 0.85rem;
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 650;
     cursor: pointer;
+
+    &:hover:not(&--active) {
+      background: var(--bg-hover);
+    }
 
     &--active {
       background: var(--accent);
-      border-color: var(--accent);
       color: var(--accent-text);
-      font-weight: 600;
+      box-shadow: 0 2px 5px #43563733;
     }
   }
 }
@@ -48,21 +75,21 @@
   }
 
   &__header {
-    font-size: 0.75rem;
-    font-weight: 700;
+    font-size: 11px;
+    font-weight: 650;
     color: var(--text-muted);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.075em;
     margin-bottom: 8px;
     padding: 0 10px;
   }
 
   &__row {
-    padding: 12px;
-    margin-bottom: 10px;
-    background: var(--bg-card);
+    padding: 10px;
+    margin-bottom: 8px;
+    background: var(--bg-card-alt);
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: 12px;
 
     input {
       width: 100%;
@@ -93,19 +120,19 @@
 
   &__preview {
     margin-top: 16px;
-    padding: 12px;
-    background: var(--bg-card);
+    padding: 12px 14px;
+    background: var(--bg-card-alt);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 12px;
   }
 
   &__preview-title {
     margin: 0 0 8px;
-    font-size: 0.75rem;
-    font-weight: 700;
+    font-size: 11px;
+    font-weight: 650;
     color: var(--text-muted);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.075em;
   }
 
   &__preview-list {
@@ -157,22 +184,22 @@
 // ── Upload preview box (shown before confirming import) ──────────────────
 
 .upload-preview {
-  margin-top: 20px;
-  padding: 16px;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  border-radius: 8px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  background: var(--butter);
+  border: 1px solid color-mix(in srgb, var(--butter-ink) 18%, transparent);
+  border-radius: 12px;
 
   &__title {
     margin: 0;
-    font-weight: 600;
-    color: #1e40af;
+    font-weight: 650;
+    color: var(--butter-ink);
   }
 
   &__list {
     margin: 8px 0 12px;
     padding-left: 20px;
-    color: #1d4ed8;
+    color: var(--butter-ink);
     font-size: 0.9rem;
   }
 }
@@ -180,22 +207,35 @@
 // ── Upload success result box ─────────────────────────────────────────────
 
 .upload-result {
-  margin-top: 20px;
-  padding: 16px;
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  border-radius: 8px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  background: var(--green);
+  border: 1px solid color-mix(in srgb, var(--green-ink) 18%, transparent);
+  border-radius: 12px;
 
   &__title {
     margin: 0;
-    font-weight: 600;
-    color: #166534;
+    font-weight: 650;
+    color: var(--green-ink);
   }
 
   &__list {
     margin: 8px 0 0;
     padding-left: 20px;
-    color: #166534;
+    color: var(--green-ink);
     font-size: 0.9rem;
+  }
+}
+
+// ── Single manual transaction form ────────────────────────────────────────
+
+.manual-form {
+  display: grid;
+  gap: 12px;
+  max-width: 560px;
+
+  > .btn-primary {
+    justify-self: start;
+    margin-top: 4px;
   }
 }

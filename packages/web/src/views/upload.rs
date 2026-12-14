@@ -2,7 +2,10 @@ use api::models::{CreateTransactionRequest, ImportResult, ImportSource};
 use api::{create_transaction, create_transactions_bulk, import_csv, preview_csv};
 use base64::Engine as _;
 use dioxus::prelude::*;
-use ui::{BulkTransactionForm, BulkTransactionPaste, ManualTransactionForm};
+use ui::{
+    use_lang, BulkTransactionForm, BulkTransactionPaste, Icon, Lang, ManualTransactionForm,
+    PageHeader, Panel, Tone,
+};
 
 #[derive(Clone, PartialEq)]
 enum ManualTab {
@@ -13,6 +16,7 @@ enum ManualTab {
 
 #[component]
 pub fn Upload() -> Element {
+    let l = use_lang();
     let mut source = use_signal(|| ImportSource::Amex);
     // Content of the file the user has selected but not yet uploaded.
     // For CSV sources this is the raw UTF-8 text; for Swedbank it is base64-encoded bytes.
@@ -44,7 +48,7 @@ pub fn Upload() -> Element {
         if let Some(content) = pending_content() {
             preview.set(None);
             loading.set(true);
-            loading_msg.set("Analysing…");
+            loading_msg.set(l.t("Analysing…", "Analyserar…"));
             match preview_csv(new_source, content).await {
                 Ok(p) => preview.set(Some(p)),
                 Err(e) => {
@@ -78,7 +82,10 @@ pub fn Upload() -> Element {
             match file.read_bytes().await {
                 Ok(bytes) => base64::engine::general_purpose::STANDARD.encode(&bytes),
                 Err(e) => {
-                    error.set(Some(format!("Could not read file: {e}")));
+                    error.set(Some(l.s(
+                        format!("Could not read file: {e}"),
+                        format!("Kunde inte läsa filen: {e}"),
+                    )));
                     return;
                 }
             }
@@ -86,7 +93,10 @@ pub fn Upload() -> Element {
             match file.read_string().await {
                 Ok(c) => c,
                 Err(e) => {
-                    error.set(Some(format!("Could not read file: {e}")));
+                    error.set(Some(l.s(
+                        format!("Could not read file: {e}"),
+                        format!("Kunde inte läsa filen: {e}"),
+                    )));
                     return;
                 }
             }
@@ -96,7 +106,7 @@ pub fn Upload() -> Element {
         // for the wrong source, switching source can re-analyse the same file.
         pending_content.set(Some(content.clone()));
         loading.set(true);
-        loading_msg.set("Analysing…");
+        loading_msg.set(l.t("Analysing…", "Analyserar…"));
         match preview_csv(source(), content).await {
             Ok(p) => preview.set(Some(p)),
             Err(e) => error.set(Some(e.to_string())),
@@ -114,7 +124,7 @@ pub fn Upload() -> Element {
         preview.set(None);
         manual_result.set(None);
         loading.set(true);
-        loading_msg.set("Importing…");
+        loading_msg.set(l.t("Importing…", "Importerar…"));
         match import_csv(source(), content).await {
             Ok(r) => result.set(Some(r)),
             Err(e) => error.set(Some(e.to_string())),
@@ -128,7 +138,7 @@ pub fn Upload() -> Element {
         result.set(None);
         manual_result.set(None);
         loading.set(true);
-        loading_msg.set("Adding…");
+        loading_msg.set(l.t("Adding…", "Lägger till…"));
         match create_transaction(req).await {
             Ok(_) => manual_result.set(Some(ManualResult::Single)),
             Err(e) => error.set(Some(e.to_string())),
@@ -141,7 +151,7 @@ pub fn Upload() -> Element {
         result.set(None);
         manual_result.set(None);
         loading.set(true);
-        loading_msg.set("Adding…");
+        loading_msg.set(l.t("Adding…", "Lägger till…"));
         match create_transactions_bulk(reqs).await {
             Ok(r) => manual_result.set(Some(ManualResult::Bulk(r))),
             Err(e) => error.set(Some(e.to_string())),
@@ -154,109 +164,137 @@ pub fn Upload() -> Element {
     rsx! {
         div {
             class: "view view--upload",
-            h1 { class: "view__title", "Upload transactions" }
+            PageHeader {
+                eyebrow: l.t("Import", "Import"),
+                title: l.t("Upload transactions", "Importera transaktioner"),
+                subtitle: l.t(
+                    "Bring in a bank export, or add transactions by hand. Everything lands in the classify queue.",
+                    "Läs in en export från banken eller lägg till transaktioner för hand. Allt hamnar i kön för kategorisering.",
+                ),
+            }
 
-            div {
-                style: "display: flex; flex-direction: column; gap: 16px;",
+            // ── Bank file import ────────────────────────────────────────────
+            Panel {
+                title: l.t("Bank file", "Bankfil"),
+                icon: "file",
+                tone: Tone::Butter,
 
-                // Source selector
-                div {
-                    label { class: "form-label", "Bank / Source" }
-                    select {
-                        class: "input-std input-std--full",
-                        onchange: on_source_change,
-                        option { value: "amex",     "American Express (Amex)" }
-                        option { value: "nordea",   "Nordea" }
-                        option { value: "ica",      "ICA Bank" }
-                        option { value: "swedbank", "Swedbank" }
+                div { class: "upload-fields",
+                    // Source selector
+                    div { class: "form-field",
+                        label { class: "form-label", {l.t("Bank / source", "Bank / källa")} }
+                        select {
+                            class: "input-std input-std--full",
+                            onchange: on_source_change,
+                            option { value: "amex", "American Express (Amex)" }
+                            option { value: "nordea", "Nordea" }
+                            option { value: "ica", "ICA Banken" }
+                            option { value: "swedbank", "Swedbank" }
+                        }
+                    }
+
+                    // File picker — triggers a preview (not the import) on selection
+                    div { class: "form-field",
+                        label { class: "form-label", {l.t("File", "Fil")} }
+                        input {
+                            r#type: "file",
+                            accept: file_accept,
+                            disabled: loading(),
+                            class: "input-std input-std--full",
+                            onchange: on_file_change,
+                        }
                     }
                 }
-
-                // File picker — triggers a preview (not the import) on selection
-                div {
-                    label { class: "form-label", "File" }
-                    input {
-                        r#type: "file",
-                        accept: file_accept,
-                        disabled: loading(),
-                        class: "input-std input-std--full",
-                        onchange: on_file_change,
-                    }
-                    p { class: "field-hint",
-                        if preview().is_some() {
-                            "File ready — review the preview below and click Upload."
-                        } else {
-                            "Select a CSV file to preview what will be imported."
-                        }
+                p { class: "field-hint",
+                    if preview().is_some() {
+                        {l.t(
+                            "File ready — review the preview below and click Import.",
+                            "Filen är redo — granska förhandsvisningen nedan och klicka på Importera.",
+                        )}
+                    } else {
+                        {l.t(
+                            "Select a CSV file to preview what will be imported.",
+                            "Välj en CSV-fil för att se vad som kommer att importeras.",
+                        )}
                     }
                 }
 
                 if loading() {
-                    p { class: "text-loading", "{loading_msg}" }
+                    p { class: "text-loading upload-status", "{loading_msg}" }
                 }
-            }
 
-            if let Some(e) = error() {
-                p { class: "form-error", style: "margin-top: 16px;", "{e}" }
-            }
+                if let Some(e) = error() {
+                    p { class: "form-error upload-status", "{e}" }
+                }
 
-            // Preview box — shown after file selection, before the user confirms
-            if let Some(p) = preview() {
-                div {
-                    class: "upload-preview",
-                    p { class: "upload-preview__title", "Ready to import" }
-                    ul {
-                        class: "upload-preview__list",
-                        li { "{p.imported} new transactions" }
-                        li { "{p.skipped} duplicates (already in database)" }
-                        if p.pending > 0 {
-                            li { "{p.pending} pending (no date)" }
+                // Preview box — shown after file selection, before the user confirms
+                if let Some(p) = preview() {
+                    div {
+                        class: "upload-preview",
+                        p { class: "upload-preview__title", {l.t("Ready to import", "Redo att importera")} }
+                        ul {
+                            class: "upload-preview__list",
+                            li { {l.s(format!("{} new transactions", p.imported), format!("{} nya transaktioner", p.imported))} }
+                            li {
+                                {l.s(
+                                    format!("{} duplicates (already in database)", p.skipped),
+                                    format!("{} dubbletter (finns redan)", p.skipped),
+                                )}
+                            }
+                            if p.pending > 0 {
+                                li { {pending_line(l, p.pending)} }
+                            }
                         }
                     }
                 }
-            }
 
-            // Success box — shown after a successful import
-            if let Some(r) = result() {
-                div {
-                    class: "upload-result",
-                    p { class: "upload-result__title", "Import complete" }
-                    ul {
-                        class: "upload-result__list",
-                        li { "{r.imported} transactions imported" }
-                        li { "{r.skipped} duplicates skipped" }
-                        li { "{r.pending} pending (no date)" }
+                // Success box — shown after a successful import
+                if let Some(r) = result() {
+                    div {
+                        class: "upload-result",
+                        p { class: "upload-result__title", {l.t("Import complete", "Importen är klar")} }
+                        ul {
+                            class: "upload-result__list",
+                            li { {l.s(format!("{} transactions imported", r.imported), format!("{} transaktioner importerade", r.imported))} }
+                            li { {l.s(format!("{} duplicates skipped", r.skipped), format!("{} dubbletter hoppades över", r.skipped))} }
+                            li { {pending_line(l, r.pending)} }
+                        }
+                    }
+                }
+
+                div { class: "upload-actions",
+                    button {
+                        class: "btn-primary",
+                        disabled: loading() || pending_content().is_none(),
+                        onclick: on_upload,
+                        Icon { name: "upload" }
+                        {l.t("Import", "Importera")}
                     }
                 }
             }
 
-            button {
-                class: "btn-primary",
-                style: "margin-top: 20px;",
-                disabled: loading() || pending_content().is_none(),
-                onclick: on_upload,
-                "Upload"
-            }
-
-            // ── Manual entry section ────────────────────────────────────────
-            div {
+            // ── Manual entry ────────────────────────────────────────────────
+            Panel {
+                title: l.t("Add manually", "Lägg till manuellt"),
+                icon: "plus",
+                tone: Tone::Green,
                 class: "manual-entry",
-                h2 { class: "manual-entry__title", "Or add transactions manually" }
 
                 div {
                     class: "manual-entry__tabs",
+                    role: "tablist",
                     TabButton {
-                        label: "Single",
+                        label: l.t("Single", "En i taget"),
                         active: active_tab() == ManualTab::Single,
                         onclick: move |_| active_tab.set(ManualTab::Single),
                     }
                     TabButton {
-                        label: "Bulk rows",
+                        label: l.t("Bulk rows", "Flera rader"),
                         active: active_tab() == ManualTab::BulkRows,
                         onclick: move |_| active_tab.set(ManualTab::BulkRows),
                     }
                     TabButton {
-                        label: "Bulk paste",
+                        label: l.t("Bulk paste", "Klistra in"),
                         active: active_tab() == ManualTab::BulkPaste,
                         onclick: move |_| active_tab.set(ManualTab::BulkPaste),
                     }
@@ -287,17 +325,23 @@ pub fn Upload() -> Element {
                 if let Some(m) = manual_result() {
                     div {
                         class: "upload-result",
-                        style: "margin-top: 20px;",
-                        p { class: "upload-result__title", "Added manually" }
+                        p { class: "upload-result__title", {l.t("Added manually", "Tillagda manuellt")} }
                         ul {
                             class: "upload-result__list",
-                            {m.render()}
+                            {m.render(l)}
                         }
                     }
                 }
             }
         }
     }
+}
+
+fn pending_line(l: Lang, n: impl std::fmt::Display) -> String {
+    l.s(
+        format!("{n} pending (no date)"),
+        format!("{n} väntande (utan datum)"),
+    )
 }
 
 #[derive(Clone)]
@@ -307,22 +351,22 @@ enum ManualResult {
 }
 
 impl ManualResult {
-    fn render(self) -> Element {
+    fn render(self, l: Lang) -> Element {
         match self {
             ManualResult::Single => rsx! {
-                li { "1 transaction added" }
+                li { {l.t("1 transaction added", "1 transaktion tillagd")} }
             },
             ManualResult::Bulk(r) => rsx! {
-                li { "{r.imported} transactions added" }
-                li { "{r.skipped} duplicates skipped" }
-                li { "{r.pending} pending (no date)" }
+                li { {l.s(format!("{} transactions added", r.imported), format!("{} transaktioner tillagda", r.imported))} }
+                li { {l.s(format!("{} duplicates skipped", r.skipped), format!("{} dubbletter hoppades över", r.skipped))} }
+                li { {pending_line(l, r.pending)} }
             },
         }
     }
 }
 
 #[component]
-fn TabButton(label: String, active: bool, onclick: EventHandler<()>) -> Element {
+fn TabButton(#[props(into)] label: String, active: bool, onclick: EventHandler<()>) -> Element {
     let class = if active {
         "manual-entry__tab manual-entry__tab--active"
     } else {
@@ -331,6 +375,8 @@ fn TabButton(label: String, active: bool, onclick: EventHandler<()>) -> Element 
     rsx! {
         button {
             class: "{class}",
+            role: "tab",
+            "aria-selected": "{active}",
             onclick: move |_| onclick.call(()),
             "{label}"
         }

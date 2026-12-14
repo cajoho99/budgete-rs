@@ -3,11 +3,14 @@ use api::{
     classify_transaction, delete_transaction, get_transactions, list_categories, update_transaction,
 };
 use dioxus::prelude::*;
-use ui::{ClassifyAction, TransactionList, TxMenuAction};
+use ui::{use_lang, ClassifyAction, Icon, PageHeader, Panel, Tone, TransactionList, TxMenuAction};
+
+use crate::Route;
 use uuid::Uuid;
 
 #[component]
 pub fn Transactions() -> Element {
+    let l = use_lang();
     let mut transactions_res =
         use_resource(|| async { get_transactions(TransactionFilter::default()).await });
     let categories_res = use_resource(list_categories);
@@ -32,27 +35,50 @@ pub fn Transactions() -> Element {
     rsx! {
         div {
             class: "view view--wide",
-            h1 { class: "view__title", "Transactions" }
+            PageHeader {
+                eyebrow: l.t("Ledger", "Kassabok"),
+                title: l.t("Transactions", "Transaktioner"),
+                subtitle: l.t(
+                    "Every booked transaction. Change a category inline, or edit and delete from the row menu.",
+                    "Alla bokförda transaktioner. Byt kategori direkt i listan, eller redigera och ta bort via radens meny.",
+                ),
+                Link { to: Route::Upload {}, class: "btn-ghost tx-head-action",
+                    Icon { name: "upload" }
+                    {l.t("Import", "Importera")}
+                }
+            }
 
             match transactions_res() {
-                None => rsx! { p { style: "color: var(--text-muted);", "Loading\u{2026}" } },
-                Some(Err(e)) => rsx! { p { class: "text-error", "Error: {e}" } },
+                None => rsx! { p { class: "empty-state", {l.t("Loading…", "Laddar…")} } },
+                Some(Err(e)) => rsx! { p { class: "text-error", "{l.t(\"Error\", \"Fel\")}: {e}" } },
                 Some(Ok(all_txs)) => {
                     let txs: Vec<Transaction> = all_txs
                         .into_iter()
                         .filter(|tx| !tx.is_pending)
                         .collect();
+                    let count = txs.len();
                     rsx! {
-                        TransactionList {
-                            transactions: txs,
-                            classify_action: Some(ClassifyAction {
-                                categories: categories.clone(),
-                                on_classify: EventHandler::new(on_classify),
-                            }),
-                            menu_action: Some(TxMenuAction {
-                                on_edit: EventHandler::new(on_edit),
-                                on_delete: EventHandler::new(on_delete),
-                            }),
+                        Panel {
+                            title: l.t("All transactions", "Alla transaktioner"),
+                            icon: "list",
+                            tone: Tone::Ice,
+                            class: "panel--flush tx-panel",
+                            actions: rsx! {
+                                span { class: "tx-panel__count",
+                                    {l.s(format!("{count} booked"), format!("{count} bokförda"))}
+                                }
+                            },
+                            TransactionList {
+                                transactions: txs,
+                                classify_action: Some(ClassifyAction {
+                                    categories: categories.clone(),
+                                    on_classify: EventHandler::new(on_classify),
+                                }),
+                                menu_action: Some(TxMenuAction {
+                                    on_edit: EventHandler::new(on_edit),
+                                    on_delete: EventHandler::new(on_delete),
+                                }),
+                            }
                         }
                     }
                 }

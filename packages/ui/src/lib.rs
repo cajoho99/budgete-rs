@@ -9,8 +9,11 @@ mod bulk_tx_paste;
 mod category_badge;
 pub mod format;
 mod group_badge;
+pub mod i18n;
+mod icon;
 mod manual_tx_form;
 mod navbar;
+mod page;
 mod project_transaction_row;
 mod stat_card;
 mod transaction_list;
@@ -21,11 +24,15 @@ pub use bulk_tx_form::BulkTransactionForm;
 pub use bulk_tx_paste::BulkTransactionPaste;
 pub use category_badge::{CategoryBadge, UnprocessedBadge};
 pub use format::{
-    contrast_text, fmt_amount, fmt_date, fmt_tx_amount, hover_filter, tx_amount_color,
+    contrast_text, fmt_amount, fmt_date, fmt_date_lang, fmt_tx_amount, hover_filter,
+    tx_amount_color,
 };
 pub use group_badge::GroupBadge;
+pub use i18n::{use_lang, Lang};
+pub use icon::Icon;
 pub use manual_tx_form::ManualTransactionForm;
-pub use navbar::{NavLink, Navbar};
+pub use navbar::{NavGroup, Navbar};
+pub use page::{PageHeader, Panel, Tile, Tone};
 pub use project_transaction_row::ProjectTransactionRow;
 pub use stat_card::StatCard;
 pub use transaction_list::TransactionList;

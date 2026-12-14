@@ -1,5 +1,6 @@
 use api::get_is_local_mode;
 use dioxus::prelude::*;
+use ui::{use_lang, Icon, Lang};
 
 /// Full-page login screen shown to unauthenticated visitors.
 ///
@@ -9,6 +10,7 @@ use dioxus::prelude::*;
 #[component]
 pub fn Login() -> Element {
     let local_mode = use_server_future(get_is_local_mode)?;
+    let l = use_lang();
 
     let is_local = matches!(local_mode(), Some(Ok(true)));
 
@@ -17,24 +19,57 @@ pub fn Login() -> Element {
             class: "login-page",
             div {
                 class: "login-box",
-                h1 { class: "login-title", "BudgeteRS" }
+                BrandMark {}
+                h1 { class: "login-title", "Budget" }
 
                 if is_local {
-                    p { class: "login-sub", "Local mode is active — no sign-in required." }
-                    a {
-                        href: "/",
-                        class: "login-btn",
-                        "Open the app"
+                    p { class: "login-sub",
+                        {l.t(
+                            "Local mode is active — no sign-in required.",
+                            "Lokalt läge är aktivt — ingen inloggning behövs.",
+                        )}
                     }
+                    a { href: "/", class: "login-btn", {l.t("Open the app", "Öppna appen")} }
                 } else {
-                    p { class: "login-sub", "Track your spending — sign in to continue." }
-                    a {
-                        href: "/api/auth/login",
-                        class: "login-btn",
-                        "Sign in"
+                    p { class: "login-sub",
+                        {l.t(
+                            "Track your spending — sign in to continue.",
+                            "Håll koll på utgifterna — logga in för att fortsätta.",
+                        )}
                     }
+                    a { href: "/api/auth/login", class: "login-btn", {l.t("Sign in", "Logga in")} }
                 }
+
+                LangSwitch {}
             }
+        }
+    }
+}
+
+/// The moon brand tile used on full-page screens (login, household setup).
+#[component]
+pub fn BrandMark() -> Element {
+    rsx! {
+        span { class: "brand-tile", Icon { name: "moon" } }
+    }
+}
+
+/// Small text button switching between English and Swedish, for the
+/// full-page screens that have no sidebar.
+#[component]
+pub fn LangSwitch() -> Element {
+    let mut lang = use_context::<Signal<Lang>>();
+    // Label names the language you switch *to*, in that language.
+    let label = if lang().is_sv() { "English" } else { "Svenska" };
+    rsx! {
+        button {
+            class: "lang-switch",
+            onclick: move |_| {
+                let next = if lang().is_sv() { Lang::En } else { Lang::Sv };
+                lang.set(next);
+            },
+            Icon { name: "globe" }
+            "{label}"
         }
     }
 }

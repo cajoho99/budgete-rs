@@ -1,23 +1,98 @@
-// ── Classify page two-column layout ──────────────────────────────────────
+// ── Classify page layout ─────────────────────────────────────────────────
+// Main column: the queue card. Side column: a "Categories" panel.
 
-.classify-col-left {
-  width: 340px;
-  flex-shrink: 0;
+.classify-view .grid-main-side {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
 }
 
-// ── Tablet overrides (641 px – 900 px) ────────────────────────────────────
+.classify-queue {
+  min-width: 0;
 
-@media (max-width: 900px) {
-  .classify-col-left {
-    width: 280px;
+  .queue-card {
+    max-width: none;
+  }
+}
+
+.classify-categories {
+  margin-bottom: 0;
+}
+
+// "All done" empty state
+.classify-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 48px 24px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: var(--shadow-surface);
+
+  &__tile {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    margin-bottom: 6px;
+
+    .icon {
+      width: 22px;
+      height: 22px;
+    }
+  }
+
+  &__title {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 26px;
+    font-weight: 500;
+    letter-spacing: -0.035em;
+  }
+
+  &__sub {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+}
+
+// New-category form inside the side panel
+.cat-new {
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+
+  &__row {
+    flex-wrap: nowrap;
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.cat-tree-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+// ── Tablet overrides (≤ 1024 px) — side panel drops below the queue ──────
+
+@media (max-width: 1024px) {
+  .classify-view .grid-main-side {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 // ── Mobile overrides (≤ 640 px) ───────────────────────────────────────────
 
 @media (max-width: 640px) {
-  .classify-col-left {
-    width: 100%;
+  .cat-new__row {
+    flex-direction: row;
+    align-items: center;
   }
 
   // More comfortable tap area on category rows
@@ -41,7 +116,7 @@
 .cat-node {
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
   overflow: hidden;
 
   // Top-level display row
@@ -78,29 +153,64 @@
     background: var(--bg-card-alt);
   }
 
+  &__parent-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--text-primary);
+  }
+
+  &__sub-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+  }
+
+  &__input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__add-row {
+    padding: 4px 0;
+  }
+
+  &__add-check {
+    margin: 4px 0 2px;
+  }
+
+  &__add-actions {
+    margin-top: 2px;
+  }
+
   // "Add subcategory" footer strip
   &__add-sub {
     border-top: 1px solid var(--border-subtle);
+    background: var(--bg-card-alt);
     padding: 6px 12px 6px 28px;
   }
 }
 
-// ── Queue section ─────────────────────────────────────────────────────────
-
-.queue-remaining {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  margin: 0 0 16px;
-}
 
 // ── Upcoming preview (ghosted rows below active card) ─────────────────────
 
+.upcoming-preview__label {
+  margin: 22px 0 8px 4px;
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.075em;
+  color: var(--text-muted);
+}
+
 .upcoming-preview {
-  margin-top: 12px;
+  margin-top: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  opacity: 0.45;
+  gap: 6px;
+  opacity: 0.6;
   pointer-events: none;
   user-select: none;
 
@@ -111,11 +221,12 @@
     padding: 10px 16px;
     background: var(--bg-card);
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: 12px;
   }
 
   &__date {
     min-width: 86px;
+    font-variant-numeric: tabular-nums;
     font-size: 0.78rem;
     color: var(--text-dim);
   }
@@ -132,6 +243,7 @@
   &__amount {
     font-size: 0.88rem;
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
     // colour is set inline (dynamic)
   }
 }

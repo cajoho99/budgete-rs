@@ -2,12 +2,16 @@
 // Grid column template shared by header and every data row.
 // The last column is the "amount cell" which holds amount + optional kebab menu.
 
-$tx-cols: 90px 1fr 72px 150px 120px;
-$tx-cols-tablet: 85px 1fr 140px 110px; // drops the 72px source column
-$tx-cols-mobile: 75px 1fr 100px;
+$tx-cols: 90px minmax(0, 1fr) 72px 160px 156px;
+$tx-cols-tablet: 85px minmax(0, 1fr) 140px 150px; // drops the 72px source column
+$tx-cols-mobile: 75px minmax(0, 1fr) auto;
 
 .tx-list {
-  font-family: sans-serif;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-surface);
+  padding: 4px 16px;
 }
 
 // ── Header row ────────────────────────────────────────────────────────────
@@ -17,11 +21,12 @@ $tx-cols-mobile: 75px 1fr 100px;
   grid-template-columns: $tx-cols;
   gap: 12px;
   padding: 6px 0;
-  border-bottom: 2px solid var(--border);
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--text-dim);
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--text-muted);
   text-transform: uppercase;
+  letter-spacing: 0.075em;
 }
 
 .tx-list__header-amount {
@@ -45,6 +50,10 @@ $tx-cols-mobile: 75px 1fr 100px;
   align-items: center;
   padding: 10px 0;
   border-bottom: 1px solid var(--border-subtle);
+
+  &:last-child {
+    border-bottom: 0;
+  }
 
   &__date {
     font-size: 0.8rem;
@@ -85,6 +94,8 @@ $tx-cols-mobile: 75px 1fr 100px;
     text-align: right;
     font-weight: 600;
     font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
     // colour is set inline (positive = income, negative = expense)
   }
 
@@ -134,8 +145,8 @@ $tx-cols-mobile: 75px 1fr 100px;
     z-index: 100;
     background: var(--bg-card);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+    border-radius: 10px;
+    box-shadow: 0 8px 26px -8px #303d2955;
     min-width: 120px;
     overflow: hidden;
   }
@@ -156,11 +167,10 @@ $tx-cols-mobile: 75px 1fr 100px;
     }
 
     &--danger {
-      color: #dc2626;
+      color: var(--danger);
 
       &:hover {
-        background: #fef2f2;
-        color: #b91c1c;
+        background: var(--danger-soft);
       }
     }
   }
@@ -172,7 +182,7 @@ $tx-cols-mobile: 75px 1fr 100px;
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: rgba(0, 0, 0, 0.45);
+  background: #303f295e;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -182,15 +192,15 @@ $tx-cols-mobile: 75px 1fr 100px;
 .tx-modal {
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 28px 28px 24px;
+  border-radius: 18px;
+  padding: 26px 26px 22px;
   width: 100%;
   max-width: 440px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-pop);
 
   // Ensure all direct form-field children can shrink properly
   .form-row {
@@ -223,8 +233,10 @@ $tx-cols-mobile: 75px 1fr 100px;
 
   &__title {
     margin: 0;
-    font-size: 1.1rem;
-    font-weight: 700;
+    font-family: var(--serif);
+    font-size: 26px;
+    font-weight: 500;
+    letter-spacing: -0.035em;
     color: var(--text-primary);
   }
 

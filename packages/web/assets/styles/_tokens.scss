@@ -1,29 +1,107 @@
 // ── Design tokens (CSS custom properties) ─────────────────────────────────
+// Shares its style language with Moonlit and MoonTeach: warm cream paper,
+// olive forest greens, pale pink highlights, Georgia headings.
 
 :root {
-  --bg-page: #f8fafc;
-  --bg-card: #ffffff;
-  --bg-card-alt: #f9fafb;
-  --bg-row-alt: #f3f4f6;
-  --border: #e5e7eb;
-  --border-input: #d1d5db;
-  --border-subtle: #f3f4f6;
-  --text-primary: #111827;
-  --text-secondary: #374151;
-  --text-muted: #6b7280;
-  --text-dim: #9ca3af;
+  color-scheme: light;
+
+  // Surfaces
+  --bg-page: #f4f3eb;
+  --bg-card: #fffefa;
+  --bg-card-alt: #fbf9f1;
+  --bg-row-alt: #f3f1e6;
+  --bg-hover: #eef0e2;
+  --border: #e4e6dc;
+  --border-input: #dbdacd;
+  --border-subtle: #eeece3;
+
+  // Text
+  --text-primary: #272e25;
+  --text-secondary: #3f463a;
+  --text-muted: #63695e;
+  --text-dim: #8a8f80;
+
+  // Brand palette
+  --forest: #42563b;
+  --forest-deep: #303f29;
+  --forest-ink: #47603f; // text-button / link green
+  --green: #e2ebbd;
+  --green-ink: #3f512e;
+  --pink: #f5cbdb;
+  --pink-ink: #48323e;
+  --butter: #f4e8d0;
+  --butter-ink: #625c47;
+  --ice: #e1e9e9;
+  --ice-ink: #315c4d;
+  --lilac: #eee3ec;
+
+  // Semantic
+  --accent: var(--forest);
+  --on-accent: #fffdf7;
+  --accent-text: var(--on-accent);
+  --focus: #6b854c;
+  --income: #4b7a3a;
+  --expense: #a8424f;
+  --danger: #9b3443;
+  --danger-soft: #f8e3e6;
+  --danger-line: #ecc3ca;
+
+  // Sidebar
+  --sidebar-bg: linear-gradient(165deg, #3b4731, #323e2c);
+  --sidebar-ink: #f6f7ee;
+  --sidebar-muted: #c8d2bd;
+
+  // Shape & depth
+  --radius: 14px;
+  --radius-sm: 8px;
+  --shadow-surface: 0 3px 12px #3e4b2b10;
+  --shadow-pop: 0 20px 70px #212b1842;
+  --serif: Georgia, "Times New Roman", serif;
 }
 
 [data-theme="dark"] {
-  --bg-page: #0f172a;
-  --bg-card: #1e293b;
-  --bg-card-alt: #162032;
-  --bg-row-alt: #0f1b2d;
-  --border: #334155;
-  --border-input: #475569;
-  --border-subtle: #1e293b;
-  --text-primary: #f1f5f9;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --text-dim: #64748b;
+  color-scheme: dark;
+
+  --bg-page: #1b2018;
+  --bg-card: #242a21;
+  --bg-card-alt: #20261d;
+  --bg-row-alt: #2b3227;
+  --bg-hover: #313a2c;
+  --border: #363f31;
+  --border-input: #4a5442;
+  --border-subtle: #2c3328;
+
+  --text-primary: #eeeee4;
+  --text-secondary: #d3d6c8;
+  --text-muted: #a5aa98;
+  --text-dim: #7c8272;
+
+  --forest: #a9bf8a;
+  --forest-deep: #c2d4a6;
+  --forest-ink: #b7cc98;
+  --green: #3a4a2e;
+  --green-ink: #dbe8c4;
+  --pink: #f1c3d6;
+  --pink-ink: #48323e;
+  --butter: #423b2b;
+  --butter-ink: #e6dcc3;
+  --ice: #2b3a39;
+  --ice-ink: #c3dcd5;
+  --lilac: #3d3340;
+
+  --accent: #8fa771;
+  --on-accent: #1b2018;
+  --focus: #a9bf8a;
+  --income: #9cc27f;
+  --expense: #e58a96;
+  --danger: #ec8f9b;
+  --danger-soft: #3d2629;
+  --danger-line: #6a3a41;
+
+  --sidebar-bg: linear-gradient(165deg, #2c3626, #232b1f);
+  --sidebar-ink: #eef0e4;
+  --sidebar-muted: #a9b49c;
+
+  --shadow-surface: 0 3px 12px #00000030;
+  --shadow-pop: 0 20px 70px #00000080;
 }

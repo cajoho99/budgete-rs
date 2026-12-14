@@ -3,7 +3,8 @@ use dioxus::prelude::*;
 use uuid::Uuid;
 
 use crate::category_badge::{CategoryBadge, UnprocessedBadge};
-use crate::format::{fmt_date, fmt_tx_amount, tx_amount_color};
+use crate::format::{fmt_date_lang, fmt_tx_amount, tx_amount_color};
+use crate::i18n::use_lang;
 
 /// Props for an optional classify / reclassify action rendered inside the row.
 /// Pass `None` as the category to remove the classification.
@@ -52,6 +53,7 @@ fn EditModal(
     on_cancel: EventHandler<()>,
 ) -> Element {
     let mut form = use_signal(|| EditForm::from_tx(&transaction));
+    let l = use_lang();
 
     let tx_id = transaction.id;
 
@@ -66,10 +68,10 @@ fn EditModal(
                 // Stop clicks inside the modal from closing it
                 onclick: move |e| e.stop_propagation(),
 
-                h3 { class: "tx-modal__title", "Edit Transaction" }
+                h3 { class: "tx-modal__title", {l.t("Edit transaction", "Redigera transaktion")} }
 
                 div { class: "form-field",
-                    label { class: "form-label", "Date" }
+                    label { class: "form-label", {l.t("Date", "Datum")} }
                     input {
                         class: "input-std input-std--full",
                         r#type: "date",
@@ -79,7 +81,7 @@ fn EditModal(
                 }
 
                 div { class: "form-field",
-                    label { class: "form-label", "Description" }
+                    label { class: "form-label", {l.t("Description", "Beskrivning")} }
                     input {
                         class: "input-std input-std--full",
                         r#type: "text",
@@ -90,7 +92,7 @@ fn EditModal(
 
                 div { class: "form-row",
                     div { class: "form-field",
-                        label { class: "form-label", "Amount" }
+                        label { class: "form-label", {l.t("Amount", "Belopp")} }
                         input {
                             class: "input-std",
                             r#type: "text",
@@ -99,7 +101,7 @@ fn EditModal(
                         }
                     }
                     div { class: "form-field",
-                        label { class: "form-label", "Currency" }
+                        label { class: "form-label", {l.t("Currency", "Valuta")} }
                         input {
                             class: "input-std",
                             r#type: "text",
@@ -110,7 +112,7 @@ fn EditModal(
                 }
 
                 div { class: "form-field",
-                    label { class: "form-label", "Source" }
+                    label { class: "form-label", {l.t("Source", "Källa")} }
                     input {
                         class: "input-std input-std--full",
                         r#type: "text",
@@ -127,7 +129,7 @@ fn EditModal(
                     button {
                         class: "btn-ghost",
                         onclick: move |_| on_cancel.call(()),
-                        "Cancel"
+                        {l.t("Cancel", "Avbryt")}
                     }
                     button {
                         class: "btn-primary",
@@ -136,7 +138,7 @@ fn EditModal(
                             // Parse amount — accept both comma and dot decimals
                             let amount_str = f.amount.replace(',', ".");
                             match amount_str.parse::<rust_decimal::Decimal>() {
-                                Err(_) => form.write().error = "Amount must be a number".to_string(),
+                                Err(_) => form.write().error = l.t("Amount must be a number", "Beloppet måste vara ett tal").to_string(),
                                 Ok(amount) => {
                                     let date = if f.date.is_empty() {
                                         None
@@ -144,8 +146,9 @@ fn EditModal(
                                         match chrono::NaiveDate::parse_from_str(&f.date, "%Y-%m-%d") {
                                             Ok(d) => Some(d),
                                             Err(_) => {
-                                                form.write().error =
-                                                    "Date must be YYYY-MM-DD".to_string();
+                                                form.write().error = l
+                                                    .t("Date must be YYYY-MM-DD", "Datum måste vara ÅÅÅÅ-MM-DD")
+                                                    .to_string();
                                                 return;
                                             }
                                         }
@@ -161,7 +164,7 @@ fn EditModal(
                                 }
                             }
                         },
-                        "Save"
+                        {l.t("Save", "Spara")}
                     }
                 }
             }
@@ -182,7 +185,8 @@ pub fn TransactionRow(
     let amount_color = tx_amount_color(amount);
     let amount_str = fmt_tx_amount(amount, &transaction.currency);
 
-    let date_str = fmt_date(transaction.date);
+    let l = use_lang();
+    let date_str = fmt_date_lang(transaction.date, l);
 
     let cat = transaction.category.clone();
 
@@ -223,7 +227,7 @@ pub fn TransactionRow(
                             }
                         }
                     },
-                    option { value: "", selected: cat.is_none(), "— unclassify —" }
+                    option { value: "", selected: cat.is_none(), {l.t("— unclassify —", "— ingen kategori —")} }
                     for c in action.categories.iter() {
                         option {
                             value: "{c.id}",
@@ -253,7 +257,8 @@ pub fn TransactionRow(
                         button {
                             class: "tx-kebab__btn",
                             r#type: "button",
-                            title: "More actions",
+                            title: l.t("More actions", "Fler åtgärder"),
+                            "aria-label": l.t("More actions", "Fler åtgärder"),
                             onclick: move |e| {
                                 e.stop_propagation();
                                 let was_open = *menu_open.read();
@@ -278,7 +283,7 @@ pub fn TransactionRow(
                                             *editing.write() = true;
                                         }
                                     },
-                                    "Edit"
+                                    {l.t("Edit", "Redigera")}
                                 }
                                 button {
                                     class: "tx-kebab__item tx-kebab__item--danger",
@@ -291,7 +296,7 @@ pub fn TransactionRow(
                                             handler.call(tx_id);
                                         }
                                     },
-                                    "Delete"
+                                    {l.t("Delete", "Ta bort")}
                                 }
                             }
                         }

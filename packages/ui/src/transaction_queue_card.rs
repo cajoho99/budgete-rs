@@ -2,6 +2,7 @@ use api::models::{Category, Transaction};
 use dioxus::prelude::*;
 
 use crate::format::{contrast_text, fmt_tx_amount, hover_filter};
+use crate::use_lang;
 
 /// A prominent card that presents a single transaction for classification.
 ///
@@ -18,18 +19,16 @@ pub fn TransactionQueueCard(
     suggested_category: Option<Category>,
     on_classify: EventHandler<(Transaction, Category)>,
 ) -> Element {
+    let l = use_lang();
     let amount = transaction.amount;
     let amount_color = if amount >= rust_decimal::Decimal::ZERO {
-        "#16a34a"
+        "var(--income)"
     } else {
-        "#dc2626"
+        "var(--expense)"
     };
     let amount_str = fmt_tx_amount(amount, &transaction.currency);
 
-    let date_str = transaction
-        .date
-        .map(|d| d.format("%Y-%m-%d").to_string())
-        .unwrap_or_else(|| "Pending".to_string());
+    let date_str = crate::fmt_date_lang(transaction.date, l);
 
     // A suggestion only makes sense when it points at an assignable
     // subcategory; top-level categories are just headers in this card.
@@ -50,7 +49,7 @@ pub fn TransactionQueueCard(
             p { class: "queue-card__desc", "{transaction.description}" }
             p { class: "queue-card__amount", style: "color: {amount_color};", "{amount_str}" }
 
-            p { class: "queue-card__pick-label", "Suggested" }
+            p { class: "queue-card__pick-label", {l.t("Suggested", "Förslag")} }
             div {
                 class: "queue-card__suggested",
                 match suggestion {
@@ -63,15 +62,25 @@ pub fn TransactionQueueCard(
                         }
                     },
                     None => rsx! {
-                        p { class: "queue-card__no-suggestion", "No suggestion — first time seeing this description." }
+                        p { class: "queue-card__no-suggestion",
+                            {l.t(
+                                "No suggestion — first time seeing this description.",
+                                "Inget förslag — första gången den här beskrivningen dyker upp.",
+                            )}
+                        }
                     },
                 }
             }
 
             if !has_any_subcats {
-                p { class: "queue-card__no-cats", "Add subcategories to begin classifying." }
+                p { class: "queue-card__no-cats",
+                    {l.t(
+                        "Add subcategories to begin classifying.",
+                        "Lägg till underkategorier för att börja kategorisera.",
+                    )}
+                }
             } else {
-                p { class: "queue-card__pick-label", "Assign category" }
+                p { class: "queue-card__pick-label", {l.t("Assign category", "Välj kategori")} }
                 div {
                     class: "queue-card__groups",
                     for parent in parents.iter() {

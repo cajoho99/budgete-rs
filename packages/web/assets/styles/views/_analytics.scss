@@ -1,46 +1,33 @@
-// ── Analytics filter block (mode toggle + fields) ────────────────────────
-
-.analytics-filter-block {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 24px;
-}
-
-// Mode toggle pill group
+// Mode toggle — rounded segmented pill group, as in Moonlit's journal tabs
 .analytics-mode-toggle {
   display: flex;
-  gap: 0;
+  gap: 2px;
   width: fit-content;
+  padding: 4px;
+  background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  overflow: hidden;
+  border-radius: 999px;
 }
 
 .mode-pill {
-  padding: 6px 16px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  background: var(--surface);
-  color: var(--text-secondary);
+  padding: 6px 15px;
+  font-size: 13px;
+  font-weight: 650;
+  background: transparent;
+  color: var(--text-muted);
   border: none;
+  border-radius: 999px;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 
-  &:not(:last-child) {
-    border-right: 1px solid var(--border);
-  }
-
   &--active {
-    background: var(--accent, #6366f1);
-    color: #fff;
+    background: var(--accent);
+    color: var(--accent-text);
+    box-shadow: 0 2px 5px #43563733;
   }
 
   &:hover:not(&--active) {
-    // Theme-aware token: #f3f4f6 in light mode (unchanged), dark in dark mode.
-    // (The old `var(--surface-hover, #f3f4f6)` fell back to near-white and
-    // washed the pill out on hover in dark mode.)
-    background: var(--bg-row-alt);
+    background: var(--bg-hover);
   }
 }
 
@@ -59,60 +46,14 @@
   }
 }
 
-// Range label shown below summary cards for single-month view
-.analytics-range-label {
-  font-size: 0.82rem;
-  color: var(--text-dim);
-  margin-bottom: 20px;
-}
-
 // ── Summary cards ─────────────────────────────────────────────────────────
 
-.analytics-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 28px;
+.analytics-summary .stat-card {
+  min-width: 0;
 }
 
-.summary-card {
-  flex: 1 1 140px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 14px 18px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-
-  &__label {
-    font-size: 0.72rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    letter-spacing: 0.04em;
-  }
-
-  &__value {
-    font-size: 1.35rem;
-    font-weight: 700;
-  }
-
-  &--expense &__value {
-    color: #dc2626;
-  }
-
-  &--income &__value {
-    color: #16a34a;
-  }
-
-  &--net#{&}--positive &__value {
-    color: #16a34a;
-  }
-
-  &--net#{&}--negative &__value {
-    color: #dc2626;
-  }
+.analytics-empty {
+  margin-bottom: 18px;
 }
 
 // ── Monthly overview table ────────────────────────────────────────────────
@@ -121,18 +62,17 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-width: 680px;
-  margin-bottom: 28px;
 
   &__header {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr 1fr;
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: var(--text-dim);
+    font-size: 11px;
+    font-weight: 650;
+    color: var(--text-muted);
     text-transform: uppercase;
+    letter-spacing: 0.075em;
     padding: 4px 0;
-    border-bottom: 2px solid var(--border);
+    border-bottom: 1px solid var(--border);
   }
 
   &__header-r {
@@ -160,13 +100,13 @@
 
   &__expense {
     text-align: right;
-    color: #dc2626;
+    color: var(--expense);
     font-weight: 600;
   }
 
   &__income {
     text-align: right;
-    color: #16a34a;
+    color: var(--income);
     font-weight: 600;
   }
 
@@ -175,11 +115,11 @@
     font-weight: 600;
 
     &--pos {
-      color: #16a34a;
+      color: var(--income);
     }
 
     &--neg {
-      color: #dc2626;
+      color: var(--expense);
     }
   }
 }
@@ -203,8 +143,6 @@ $cat-grid-gap: 22px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-width: 640px;
-  margin-bottom: 28px;
 
   // Column header row — shares the grid track so headings sit above their
   // columns exactly.
@@ -212,20 +150,20 @@ $cat-grid-gap: 22px;
     @include cat-grid;
     padding-bottom: 4px;
     border-bottom: 1px solid var(--border-subtle);
-    font-size: 0.72rem;
-    font-weight: 700;
+    font-size: 11px;
+    font-weight: 650;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--text-dim);
+    letter-spacing: 0.075em;
+    color: var(--text-muted);
 
     // The debit/credit/net header cells reuse the bar column colours;
     // neutralise them here so the headings read as plain labels.
     .cat-bar__debit,
     .cat-bar__credit,
     .cat-bar__net {
-      color: var(--text-dim);
-      font-weight: 700;
-      font-size: 0.72rem;
+      color: var(--text-muted);
+      font-weight: 650;
+      font-size: 11px;
     }
   }
 }
@@ -234,6 +172,12 @@ $cat-grid-gap: 22px;
   display: flex;
   flex-direction: column;
   gap: 4px;
+
+  &__label-row-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
 
   &__label-row {
     @include cat-grid;
@@ -269,7 +213,7 @@ $cat-grid-gap: 22px;
   &__debit {
     font-weight: 600;
     font-size: 0.9rem;
-    color: #dc2626;
+    color: var(--expense);
     text-align: right;
     white-space: nowrap;
 
@@ -284,7 +228,7 @@ $cat-grid-gap: 22px;
   &__credit {
     font-weight: 600;
     font-size: 0.9rem;
-    color: #16a34a;
+    color: var(--income);
     text-align: right;
     white-space: nowrap;
 
@@ -385,12 +329,6 @@ $cat-grid-gap: 22px;
 // ── Mobile overrides (≤ 640 px) ───────────────────────────────────────────
 
 @media (max-width: 640px) {
-  // Remove max-widths so charts fill the available width
-  .cat-bars,
-  .time-table {
-    max-width: 100%;
-  }
-
   // Tighten the shared column track and spacing so rows fit narrow screens.
   .cat-bars__head,
   .cat-bar__label-row,
@@ -429,14 +367,6 @@ $cat-grid-gap: 22px;
     }
   }
 
-  .analytics-summary {
-    gap: 8px;
-  }
-
-  .summary-card {
-    flex: 1 1 100%;
-  }
-
   .analytics-mode-toggle {
     width: 100%;
 
@@ -458,11 +388,15 @@ $cat-grid-gap: 22px;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  margin-bottom: 20px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
 
   &__label {
-    font-size: 0.95rem;
-    font-weight: 700;
+    font-family: var(--serif);
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.035em;
     color: var(--text-primary);
   }
 

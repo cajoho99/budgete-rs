@@ -1,63 +1,81 @@
 use dioxus::prelude::*;
 
-/// Top navigation bar. Expects a `Route` enum that implements `Routable`.
-/// We keep this generic with `children` so the web crate can pass `Link` elements.
+use crate::{use_lang, Icon};
+
+/// Sidebar navigation, styled after Moonlit and MoonTeach.
 ///
 /// HTML shape:
 /// ```text
-/// nav.app-nav                 ← block element
-///   div.nav-bar               ← flex row: brand | links | controls
-///     span.nav-brand
-///     div.nav-links           ← desktop: visible flex row; mobile: hidden
-///       {children}
-///     div.nav-controls
-///   div.nav-drawer            ← mobile drawer: block below nav-bar, hidden by default
-///     {children}              ← same links, also rendered here for mobile
+/// aside.sidebar               ← desktop: sticky left rail; mobile: top bar
+///   div.sidebar__top          ← brand + mobile menu toggle
+///   nav.sidebar__nav          ← {render_links} (nav groups); collapsible on mobile
+///   div.sidebar__footer       ← theme toggle + log out
 /// ```
 ///
-/// Because `Element` is not `Clone` in Dioxus 0.7, the links are passed via a
-/// render prop closure so they can be called twice — once for the desktop row
-/// and once for the mobile drawer.
+/// On mobile, `.sidebar--open` reveals the nav and footer below the top bar.
 #[component]
 pub fn Navbar(
     #[props(into)] render_links: Callback<(), Element>,
     dark_mode: bool,
     on_toggle: EventHandler<()>,
+    on_toggle_lang: EventHandler<()>,
 ) -> Element {
     let mut nav_open = use_signal(|| false);
-    let icon = if dark_mode { "☀" } else { "☾" };
+    let l = use_lang();
+    let (theme_icon, theme_label) = if dark_mode {
+        ("sun", l.t("Light mode", "Ljust läge"))
+    } else {
+        ("moon", l.t("Dark mode", "Mörkt läge"))
+    };
+    // Label names the language you switch *to*, in that language.
+    let lang_label = if l.is_sv() { "English" } else { "Svenska" };
     rsx! {
-        nav { class: "app-nav",
-            div { class: "nav-bar",
-                span { class: "nav-brand", "Budget" }
-                div { class: "nav-links", {render_links.call(())} }
-                div { class: "nav-controls",
-                    button {
-                        class: "nav-theme-btn",
-                        onclick: move |_| on_toggle.call(()),
-                        "{icon}"
-                    }
-                    button {
-                        class: "nav-hamburger",
-                        onclick: move |_| *nav_open.write() = !nav_open(),
-                        if nav_open() { "✕" } else { "☰" }
-                    }
+        aside { class: if nav_open() { "sidebar sidebar--open" } else { "sidebar" },
+            div { class: "sidebar__top",
+                span { class: "sidebar__brand",
+                    span { class: "sidebar__brand-mark", Icon { name: "moon" } }
+                    span { "Budget" }
+                }
+                button {
+                    class: "sidebar__menu",
+                    "aria-expanded": "{nav_open()}",
+                    onclick: move |_| nav_open.toggle(),
+                    Icon { name: if nav_open() { "x" } else { "menu" } }
+                    {l.t("Menu", "Meny")}
                 }
             }
-            div {
-                class: if nav_open() { "nav-drawer nav-drawer--open" } else { "nav-drawer" },
-                // Any tap on a link inside the drawer bubbles up here and closes the menu.
-                onclick: move |_| *nav_open.write() = false,
+            nav {
+                class: "sidebar__nav",
+                "aria-label": l.t("Main", "Huvudmeny"),
+                // Any tap on a link closes the mobile menu.
+                onclick: move |_| nav_open.set(false),
                 {render_links.call(())}
+            }
+            div { class: "sidebar__footer",
+                button { class: "nav-link", onclick: move |_| on_toggle.call(()),
+                    Icon { name: theme_icon }
+                    span { "{theme_label}" }
+                }
+                button { class: "nav-link", onclick: move |_| on_toggle_lang.call(()),
+                    Icon { name: "globe" }
+                    span { "{lang_label}" }
+                }
+                a { class: "nav-link", href: "/api/auth/logout",
+                    Icon { name: "logout" }
+                    span { {l.t("Log out", "Logga ut")} }
+                }
             }
         }
     }
 }
 
-/// A single nav link styled for the dark navbar.
+/// A labelled group of sidebar links.
 #[component]
-pub fn NavLink(children: Element) -> Element {
+pub fn NavGroup(#[props(into)] label: String, children: Element) -> Element {
     rsx! {
-        span { class: "nav-link", {children} }
+        div { class: "nav-group",
+            p { class: "nav-group__label", "{label}" }
+            {children}
+        }
     }
 }

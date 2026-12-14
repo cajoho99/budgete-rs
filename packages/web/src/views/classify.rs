@@ -4,30 +4,34 @@ use api::{
     update_category,
 };
 use dioxus::prelude::*;
-use ui::{fmt_date, fmt_tx_amount, tx_amount_color, TransactionQueueCard};
+use ui::{
+    fmt_date_lang, fmt_tx_amount, tx_amount_color, use_lang, Icon, PageHeader, Panel, Tone,
+    TransactionQueueCard,
+};
 use uuid::Uuid;
 
 #[component]
 pub fn Classify() -> Element {
+    let l = use_lang();
     let mut categories_res = use_resource(list_categories);
     let mut queue_res = use_resource(get_queue_state);
 
     // ── Inline-edit state ─────────────────────────────────────────────────
     let mut editing_id: Signal<Option<Uuid>> = use_signal(|| None);
     let mut edit_name = use_signal(String::new);
-    let mut edit_color = use_signal(|| "#6366f1".to_string());
+    let mut edit_color = use_signal(|| "#8ba56b".to_string());
     let mut editing_is_top_level = use_signal(|| false);
     let mut edit_error: Signal<Option<String>> = use_signal(|| None);
 
     let mut adding_sub_for: Signal<Option<Uuid>> = use_signal(|| None);
     let mut new_sub_name = use_signal(String::new);
-    let mut new_sub_color = use_signal(|| "#6366f1".to_string());
+    let mut new_sub_color = use_signal(|| "#8ba56b".to_string());
     let mut new_sub_ignored = use_signal(|| false);
     let mut sub_error: Signal<Option<String>> = use_signal(|| None);
 
     // ── New top-level category form ────────────────────────────────────────
     let mut new_cat_name = use_signal(String::new);
-    let mut new_cat_color = use_signal(|| "#6366f1".to_string());
+    let mut new_cat_color = use_signal(|| "#8ba56b".to_string());
     let mut new_cat_ignored = use_signal(|| false);
     let mut cat_error: Signal<Option<String>> = use_signal(|| None);
 
@@ -42,13 +46,16 @@ pub fn Classify() -> Element {
         cat_error.set(None);
         let name = new_cat_name().trim().to_string();
         if name.is_empty() {
-            cat_error.set(Some("Name cannot be empty".to_string()));
+            cat_error.set(Some(
+                l.t("Name cannot be empty", "Namnet får inte vara tomt")
+                    .to_string(),
+            ));
             return;
         }
         match create_category(name, new_cat_color(), None, new_cat_ignored()).await {
             Ok(_) => {
                 new_cat_name.set(String::new());
-                new_cat_color.set("#6366f1".to_string());
+                new_cat_color.set("#8ba56b".to_string());
                 new_cat_ignored.set(false);
                 categories_res.restart();
             }
@@ -63,7 +70,10 @@ pub fn Classify() -> Element {
         };
         let name = edit_name().trim().to_string();
         if name.is_empty() {
-            edit_error.set(Some("Name cannot be empty".to_string()));
+            edit_error.set(Some(
+                l.t("Name cannot be empty", "Namnet får inte vara tomt")
+                    .to_string(),
+            ));
             return;
         }
         let color = edit_color();
@@ -85,7 +95,10 @@ pub fn Classify() -> Element {
         };
         let name = new_sub_name().trim().to_string();
         if name.is_empty() {
-            sub_error.set(Some("Name cannot be empty".to_string()));
+            sub_error.set(Some(
+                l.t("Name cannot be empty", "Namnet får inte vara tomt")
+                    .to_string(),
+            ));
             return;
         }
         match create_category(name, new_sub_color(), Some(parent_id), new_sub_ignored()).await {
@@ -126,46 +139,138 @@ pub fn Classify() -> Element {
         .cloned()
         .collect();
 
+    let remaining: Option<i64> = queue_res()
+        .and_then(|r| r.ok())
+        .map(|state| state.remaining);
+    let eyebrow = remaining.map(|n| match n {
+        0 => l.t("All caught up", "Allt är klart").to_string(),
+        1 => l.t("1 transaction left", "1 transaktion kvar").to_string(),
+        n => l.s(
+            format!("{n} transactions left"),
+            format!("{n} transaktioner kvar"),
+        ),
+    });
+    let ignore_label = l.t("Ignore in totals", "Räkna inte med i summor");
+
     rsx! {
         div {
-            class: "view view--wide",
-            h1 { class: "view__title", style: "margin-bottom: 28px;", "Classify" }
+            class: "view classify-view",
+            PageHeader {
+                eyebrow,
+                title: l.t("Classify", "Kategorisera"),
+                subtitle: l.t(
+                    "Give each transaction a category, one at a time.",
+                    "Ge varje transaktion en kategori, en i taget.",
+                ),
+                if last_classified().is_some() {
+                    button { onclick: on_undo, class: "btn-undo",
+                        "↩ "
+                        {l.t("Undo", "Ångra")}
+                    }
+                }
+            }
 
             div {
-                class: "two-col",
+                class: "grid-main-side",
 
-                // ── Left column: category management ──────────────────────
+                // ── Main column: classify queue ────────────────────────────
                 div {
-                    class: "classify-col-left",
+                    class: "classify-queue",
 
-                    h2 { class: "view__section-title", style: "margin-bottom: 16px; font-weight: 700;", "Categories" }
+                    match queue_res() {
+                        None => rsx! { p { class: "empty-state", {l.t("Loading…", "Laddar…")} } },
+                        Some(Err(e)) => rsx! { p { class: "text-error", "{l.t(\"Error\", \"Fel\")}: {e}" } },
+                        Some(Ok(state)) => {
+                            if state.remaining == 0 {
+                                rsx! {
+                                    div { class: "classify-done",
+                                        span { class: "tile tone-green classify-done__tile", Icon { name: "inbox" } }
+                                        p { class: "classify-done__title",
+                                            {l.t("All transactions classified", "Alla transaktioner har kategori")}
+                                        }
+                                        p { class: "classify-done__sub",
+                                            {l.t(
+                                                "New imports will show up here.",
+                                                "Nya importer dyker upp här.",
+                                            )}
+                                        }
+                                    }
+                                }
+                            } else {
+                                rsx! {
+                                    if let Some(tx) = state.next {
+                                        TransactionQueueCard {
+                                            transaction: tx,
+                                            categories: categories.clone(),
+                                            suggested_category: state.suggested_category,
+                                            on_classify: EventHandler::new(on_classify),
+                                        }
+                                    }
+                                    // ── Upcoming preview ──────────────────
+                                    if !state.upcoming.is_empty() {
+                                        p { class: "upcoming-preview__label", {l.t("Up next", "Näst på tur")} }
+                                        div {
+                                            class: "upcoming-preview",
+                                            for tx in state.upcoming.iter() {
+                                                {
+                                                    let date_str = fmt_date_lang(tx.date, l);
+                                                    let amount_color = tx_amount_color(tx.amount);
+                                                    let amount_str = fmt_tx_amount(tx.amount, &tx.currency);
+                                                    rsx! {
+                                                        div {
+                                                            key: "{tx.id}",
+                                                            class: "upcoming-preview__row",
+                                                            span { class: "upcoming-preview__date", "{date_str}" }
+                                                            span { class: "upcoming-preview__desc", "{tx.description}" }
+                                                            span {
+                                                                class: "upcoming-preview__amount",
+                                                                style: "color: {amount_color};",
+                                                                "{amount_str}"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ── Side column: category management ──────────────────────
+                Panel {
+                    title: l.t("Categories", "Kategorier"),
+                    icon: "tag",
+                    tone: Tone::Green,
+                    class: "classify-categories",
 
                     // New top-level category form
                     div {
-                        class: "form-card",
-                        p { class: "form-card__title", "New category" }
+                        class: "cat-new",
+                        p { class: "form-card__title", {l.t("New category", "Ny kategori")} }
                         div {
-                            class: "form-row",
-                            div {
-                                style: "flex: 1;",
-                                input {
-                                    r#type: "text",
-                                    value: new_cat_name(),
-                                    oninput: move |e| new_cat_name.set(e.value()),
-                                    placeholder: "e.g. Food",
-                                    class: "input-std input-std--full",
-                                }
+                            class: "form-row form-row--center cat-new__row",
+                            input {
+                                r#type: "text",
+                                value: new_cat_name(),
+                                oninput: move |e| new_cat_name.set(e.value()),
+                                placeholder: l.t("e.g. Food", "t.ex. Mat"),
+                                "aria-label": l.t("Category name", "Kategorinamn"),
+                                class: "input-std input-std--full cat-new__name",
                             }
                             input {
                                 r#type: "color",
                                 value: new_cat_color(),
                                 oninput: move |e| new_cat_color.set(e.value()),
+                                "aria-label": l.t("Colour", "Färg"),
                                 class: "color-input color-input--lg",
                             }
                             button {
                                 onclick: create_cat,
                                 class: "btn-primary",
-                                "Add"
+                                {l.t("Add", "Lägg till")}
                             }
                         }
                         label {
@@ -175,16 +280,22 @@ pub fn Classify() -> Element {
                                 checked: new_cat_ignored(),
                                 oninput: move |e| new_cat_ignored.set(e.checked()),
                             }
-                            span { "Ignore in totals" }
+                            span { "{ignore_label}" }
                         }
                         if let Some(err) = cat_error() {
                             p { class: "form-error", "{err}" }
                         }
                     }
 
+                    if top_level.is_empty() {
+                        p { class: "empty-state",
+                            {l.t("No categories yet.", "Inga kategorier än.")}
+                        }
+                    }
+
                     // Existing categories tree
                     div {
-                        style: "display: flex; flex-direction: column; gap: 10px;",
+                        class: "cat-tree-list",
 
                         for parent in top_level.iter() {
                             {
@@ -215,13 +326,14 @@ pub fn Classify() -> Element {
                                                         r#type: "text",
                                                         value: edit_name(),
                                                         oninput: move |e| edit_name.set(e.value()),
-                                                        class: "input-std input-std--compact",
-                                                        style: "flex: 1; min-width: 0;",
+                                                        "aria-label": l.t("Category name", "Kategorinamn"),
+                                                        class: "input-std input-std--compact cat-node__input",
                                                     }
                                                     input {
                                                         r#type: "color",
                                                         value: edit_color(),
                                                         oninput: move |e| edit_color.set(e.value()),
+                                                        "aria-label": l.t("Colour", "Färg"),
                                                         class: "color-input color-input--md",
                                                     }
                                                 }
@@ -232,15 +344,15 @@ pub fn Classify() -> Element {
                                                         checked: edit_ignored(),
                                                         oninput: move |e| edit_ignored.set(e.checked()),
                                                     }
-                                                    span { "Ignore in totals" }
+                                                    span { "{ignore_label}" }
                                                 }
                                                 div {
                                                     class: "btn-actions",
-                                                    button { onclick: save_edit, class: "btn-primary btn-primary--sm", "Save" }
+                                                    button { onclick: save_edit, class: "btn-primary btn-primary--sm", {l.t("Save", "Spara")} }
                                                     button {
                                                         onclick: move |_| { editing_id.set(None); edit_error.set(None); },
                                                         class: "btn-ghost",
-                                                        "Cancel"
+                                                        {l.t("Cancel", "Avbryt")}
                                                     }
                                                 }
                                                 if let Some(err) = edit_error() {
@@ -254,12 +366,9 @@ pub fn Classify() -> Element {
                                                     class: "color-dot color-dot--lg",
                                                     style: "background: {parent_color};",
                                                 }
-                                                span {
-                                                    style: "flex: 1; font-size: 0.9rem; font-weight: 600; color: var(--text-primary);",
-                                                    "{parent_name}"
-                                                }
+                                                span { class: "cat-node__parent-name", "{parent_name}" }
                                                 if parent_ignored {
-                                                    span { class: "ignored-badge", "ignored" }
+                                                    span { class: "ignored-badge", {l.t("ignored", "ignoreras")} }
                                                 }
                                                 button {
                                                     onclick: move |_| {
@@ -271,7 +380,7 @@ pub fn Classify() -> Element {
                                                         edit_error.set(None);
                                                     },
                                                     class: "btn-ghost btn-ghost--sm",
-                                                    "Edit"
+                                                    {l.t("Edit", "Redigera")}
                                                 }
                                                 button {
                                                     onclick: move |_| async move {
@@ -280,7 +389,7 @@ pub fn Classify() -> Element {
                                                         queue_res.restart();
                                                     },
                                                     class: "btn-danger",
-                                                    "Delete"
+                                                    {l.t("Delete", "Ta bort")}
                                                 }
                                             }
                                         }
@@ -308,13 +417,14 @@ pub fn Classify() -> Element {
                                                                         r#type: "text",
                                                                         value: edit_name(),
                                                                         oninput: move |e| edit_name.set(e.value()),
-                                                                        class: "input-std input-std--compact",
-                                                                        style: "flex: 1; min-width: 0;",
+                                                                        "aria-label": l.t("Subcategory name", "Underkategorins namn"),
+                                                                        class: "input-std input-std--compact cat-node__input",
                                                                     }
                                                                     input {
                                                                         r#type: "color",
                                                                         value: edit_color(),
                                                                         oninput: move |e| edit_color.set(e.value()),
+                                                                        "aria-label": l.t("Colour", "Färg"),
                                                                         class: "color-input color-input--md",
                                                                     }
                                                                 }
@@ -325,15 +435,15 @@ pub fn Classify() -> Element {
                                                                         checked: edit_ignored(),
                                                                         oninput: move |e| edit_ignored.set(e.checked()),
                                                                     }
-                                                                    span { "Ignore in totals" }
+                                                                    span { "{ignore_label}" }
                                                                 }
                                                                 div {
                                                                     class: "btn-actions",
-                                                                    button { onclick: save_edit, class: "btn-primary btn-primary--xs", "Save" }
+                                                                    button { onclick: save_edit, class: "btn-primary btn-primary--xs", {l.t("Save", "Spara")} }
                                                                     button {
                                                                         onclick: move |_| { editing_id.set(None); edit_error.set(None); },
                                                                         class: "btn-ghost",
-                                                                        "Cancel"
+                                                                        {l.t("Cancel", "Avbryt")}
                                                                     }
                                                                 }
                                                                 if let Some(err) = edit_error() {
@@ -347,12 +457,9 @@ pub fn Classify() -> Element {
                                                                     class: "color-dot color-dot--md",
                                                                     style: "background: {sub_color};",
                                                                 }
-                                                                span {
-                                                                    style: "flex: 1; font-size: 0.85rem; color: var(--text-secondary);",
-                                                                    "{sub_name}"
-                                                                }
+                                                                span { class: "cat-node__sub-name", "{sub_name}" }
                                                                 if sub_ignored {
-                                                                    span { class: "ignored-badge", "ignored" }
+                                                                    span { class: "ignored-badge", {l.t("ignored", "ignoreras")} }
                                                                 }
                                                                 button {
                                                                     onclick: move |_| {
@@ -364,7 +471,7 @@ pub fn Classify() -> Element {
                                                                         edit_error.set(None);
                                                                     },
                                                                     class: "btn-ghost btn-ghost--xs",
-                                                                    "Edit"
+                                                                    {l.t("Edit", "Redigera")}
                                                                 }
                                                                 button {
                                                                     onclick: move |_| async move {
@@ -373,7 +480,7 @@ pub fn Classify() -> Element {
                                                                         queue_res.restart();
                                                                     },
                                                                     class: "btn-danger btn-danger--xs",
-                                                                    "Delete"
+                                                                    {l.t("Delete", "Ta bort")}
                                                                 }
                                                             }
                                                         }
@@ -389,41 +496,38 @@ pub fn Classify() -> Element {
                                             if is_adding_sub {
                                                 div {
                                                     div {
-                                                        class: "form-row form-row--center",
-                                                        style: "padding: 4px 0;",
+                                                        class: "form-row form-row--center cat-node__add-row",
                                                         input {
                                                             r#type: "text",
                                                             value: new_sub_name(),
                                                             oninput: move |e| new_sub_name.set(e.value()),
-                                                            placeholder: "Subcategory name",
-                                                            class: "input-std input-std--compact",
-                                                            style: "flex: 1; min-width: 0;",
+                                                            placeholder: l.t("Subcategory name", "Underkategorins namn"),
+                                                            class: "input-std input-std--compact cat-node__input",
                                                         }
                                                         input {
                                                             r#type: "color",
                                                             value: new_sub_color(),
                                                             oninput: move |e| new_sub_color.set(e.value()),
+                                                            "aria-label": l.t("Colour", "Färg"),
                                                             class: "color-input color-input--md",
                                                         }
                                                     }
                                                     label {
-                                                        class: "checkbox-row checkbox-row--sm",
-                                                        style: "margin: 4px 0 2px;",
+                                                        class: "checkbox-row checkbox-row--sm cat-node__add-check",
                                                         input {
                                                             r#type: "checkbox",
                                                             checked: new_sub_ignored(),
                                                             oninput: move |e| new_sub_ignored.set(e.checked()),
                                                         }
-                                                        span { "Ignore in totals" }
+                                                        span { "{ignore_label}" }
                                                     }
                                                     div {
-                                                        class: "btn-actions",
-                                                        style: "margin-top: 2px;",
-                                                        button { onclick: create_sub, class: "btn-primary btn-primary--xs", "Add" }
+                                                        class: "btn-actions cat-node__add-actions",
+                                                        button { onclick: create_sub, class: "btn-primary btn-primary--xs", {l.t("Add", "Lägg till")} }
                                                         button {
                                                             onclick: move |_| { adding_sub_for.set(None); sub_error.set(None); },
                                                             class: "btn-ghost",
-                                                            "Cancel"
+                                                            {l.t("Cancel", "Avbryt")}
                                                         }
                                                     }
                                                     if let Some(err) = sub_error() {
@@ -438,77 +542,7 @@ pub fn Classify() -> Element {
                                                         sub_error.set(None);
                                                     },
                                                     class: "btn-text",
-                                                    "+ Add subcategory"
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // ── Right column: classify queue ───────────────────────────
-                div {
-                    class: "two-col__right",
-
-                    if last_classified().is_some() {
-                        div {
-                            style: "margin-bottom: 12px;",
-                            button { onclick: on_undo, class: "btn-undo", "↩ Undo" }
-                        }
-                    }
-
-                    match queue_res() {
-                        None => rsx! { p { "Loading…" } },
-                        Some(Err(e)) => rsx! { p { class: "text-error", "Error: {e}" } },
-                        Some(Ok(state)) => {
-                            if state.remaining == 0 {
-                                rsx! {
-                                    p {
-                                        style: "color: var(--text-muted); padding: 16px 0;",
-                                        "All transactions classified."
-                                    }
-                                }
-                            } else {
-                                let remaining = state.remaining;
-                                let plural = if remaining == 1 { "" } else { "s" };
-                                rsx! {
-                                    p {
-                                        class: "queue-remaining",
-                                        "{remaining} transaction{plural} remaining"
-                                    }
-                                    if let Some(tx) = state.next {
-                                        TransactionQueueCard {
-                                            transaction: tx,
-                                            categories: categories.clone(),
-                                            suggested_category: state.suggested_category,
-                                            on_classify: EventHandler::new(on_classify),
-                                        }
-                                    }
-                                    // ── Upcoming preview ──────────────────
-                                    if !state.upcoming.is_empty() {
-                                        div {
-                                            class: "upcoming-preview",
-                                            for tx in state.upcoming.iter() {
-                                                {
-                                                    let date_str = fmt_date(tx.date);
-                                                    let amount_color = tx_amount_color(tx.amount);
-                                                    let amount_str = fmt_tx_amount(tx.amount, &tx.currency);
-                                                    rsx! {
-                                                        div {
-                                                            key: "{tx.id}",
-                                                            class: "upcoming-preview__row",
-                                                            span { class: "upcoming-preview__date", "{date_str}" }
-                                                            span { class: "upcoming-preview__desc", "{tx.description}" }
-                                                            span {
-                                                                class: "upcoming-preview__amount",
-                                                                style: "color: {amount_color};",
-                                                                "{amount_str}"
-                                                            }
-                                                        }
-                                                    }
+                                                    {l.t("+ Add subcategory", "+ Lägg till underkategori")}
                                                 }
                                             }
                                         }

@@ -2,6 +2,8 @@ use api::models::CreateTransactionRequest;
 use dioxus::prelude::*;
 use rust_decimal::Decimal;
 
+use crate::i18n::{use_lang, Lang};
+
 /// Bulk-enter transactions by pasting CSV-like text.
 ///
 /// Supported columns (detected in any order via header row): `date`,
@@ -13,6 +15,7 @@ pub fn BulkTransactionPaste(
     on_submit: EventHandler<Vec<CreateTransactionRequest>>,
     loading: bool,
 ) -> Element {
+    let l = use_lang();
     let mut text = use_signal(String::new);
     let mut delimiter = use_signal(|| ",".to_string());
     let mut has_header = use_signal(|| false);
@@ -30,7 +33,12 @@ pub fn BulkTransactionPaste(
         let sep = delimiter_char();
         let raw = text();
         if raw.trim().is_empty() {
-            return Err("Paste some transactions first".to_string());
+            return Err(l
+                .t(
+                    "Paste some transactions first",
+                    "Klistra in transaktioner först",
+                )
+                .to_string());
         }
 
         let lines: Vec<&str> = raw
@@ -39,7 +47,12 @@ pub fn BulkTransactionPaste(
             .filter(|l| !l.is_empty())
             .collect();
         if lines.is_empty() {
-            return Err("Paste some transactions first".to_string());
+            return Err(l
+                .t(
+                    "Paste some transactions first",
+                    "Klistra in transaktioner först",
+                )
+                .to_string());
         }
 
         let mut start_idx = 0;
@@ -47,13 +60,13 @@ pub fn BulkTransactionPaste(
 
         if has_header() {
             let header = split_line(lines[0], sep);
-            col_map = build_column_map(&header)?;
+            col_map = build_column_map(l, &header)?;
             start_idx = 1;
         }
 
         let mut reqs = Vec::new();
         for (i, line) in lines.iter().enumerate().skip(start_idx) {
-            let row = parse_line(line, sep, &col_map, &date_format())?;
+            let row = parse_line(l, line, sep, &col_map, &date_format())?;
             reqs.push((row, i + 1));
         }
 
@@ -79,7 +92,13 @@ pub fn BulkTransactionPaste(
         match parse() {
             Ok(reqs) => {
                 if reqs.is_empty() {
-                    error.set(Some("No transactions to add".to_string()));
+                    error.set(Some(
+                        l.t(
+                            "No transactions to add",
+                            "Inga transaktioner att lägga till",
+                        )
+                        .to_string(),
+                    ));
                     return;
                 }
                 on_submit.call(reqs);
@@ -92,26 +111,25 @@ pub fn BulkTransactionPaste(
 
     rsx! {
         div {
-            class: "form-card bulk-paste",
-            p { class: "form-card__title", "Paste transactions" }
+            class: "bulk-paste",
 
             div {
                 class: "form-row bulk-paste__options",
                 div {
                     class: "form-field",
-                    label { class: "form-label", "Delimiter" }
+                    label { class: "form-label", {l.t("Delimiter", "Avgränsare")} }
                     select {
                         class: "input-std",
                         disabled: loading,
                         onchange: move |e| delimiter.set(e.value()),
-                        option { value: ",", "Comma" }
-                        option { value: "semicolon", "Semicolon" }
-                        option { value: "tab", "Tab" }
+                        option { value: ",", {l.t("Comma", "Komma")} }
+                        option { value: "semicolon", {l.t("Semicolon", "Semikolon")} }
+                        option { value: "tab", {l.t("Tab", "Tabb")} }
                     }
                 }
                 div {
                     class: "form-field",
-                    label { class: "form-label", "Date format" }
+                    label { class: "form-label", {l.t("Date format", "Datumformat")} }
                     select {
                         class: "input-std",
                         disabled: loading,
@@ -131,7 +149,7 @@ pub fn BulkTransactionPaste(
                         checked: has_header(),
                         oninput: move |e| has_header.set(e.checked()),
                     }
-                    span { "First row is header" }
+                    span { {l.t("First row is header", "Första raden är rubriker")} }
                 }
             }
 
@@ -140,30 +158,39 @@ pub fn BulkTransactionPaste(
                 rows: "8",
                 disabled: loading,
                 value: text(),
-                placeholder: "2026-07-01, Grocery store, -500.00\n2026-07-02, Salary, 25000.00",
+                placeholder: l.t(
+                    "2026-07-01, Grocery store, -500.00\n2026-07-02, Salary, 25000.00",
+                    "2026-07-01, Matbutik, -500.00\n2026-07-02, Lön, 25000.00",
+                ),
                 oninput: move |e| { text.set(e.value()); preview.set(None); },
             }
             p { class: "field-hint",
                 if has_header() {
-                    "Header columns: date, description, amount, currency (optional), source (optional)."
+                    {l.t(
+                        "Header columns: date, description, amount, currency (optional), source (optional).",
+                        "Rubrikkolumner (på engelska): date, description, amount, currency (valfri), source (valfri).",
+                    )}
                 } else {
-                    "Columns: date, description, amount, currency (optional), source (optional). Leave date blank for pending."
+                    {l.t(
+                        "Columns: date, description, amount, currency (optional), source (optional). Leave date blank for pending.",
+                        "Kolumner: datum, beskrivning, belopp, valuta (valfri), källa (valfri). Lämna datum tomt för väntande.",
+                    )}
                 }
             }
 
             if let Some(p) = preview() {
                 div {
                     class: "bulk-paste__preview",
-                    p { class: "bulk-paste__preview-title", "Preview" }
+                    p { class: "bulk-paste__preview-title", {l.t("Preview", "Förhandsvisning")} }
                     div {
                         class: "bulk-paste__preview-list",
                         if p.is_empty() {
-                            p { class: "field-hint", "Nothing to preview." }
+                            p { class: "field-hint", {l.t("Nothing to preview.", "Inget att visa.")} }
                         } else {
                             for (req, _) in p.iter() {
                                 div {
                                     class: "bulk-paste__preview-row",
-                                    span { "{fmt_opt_date(req.date)}" }
+                                    span { "{fmt_opt_date(l, req.date)}" }
                                     span { "{req.description}" }
                                     span { "{req.amount} {req.currency}" }
                                     span { "{req.source}" }
@@ -184,22 +211,21 @@ pub fn BulkTransactionPaste(
                     class: "btn-ghost",
                     disabled: loading,
                     onclick: preview_clicked,
-                    "Preview"
+                    {l.t("Preview", "Förhandsgranska")}
                 }
                 button {
                     class: "btn-primary",
                     disabled: loading,
                     onclick: submit,
-                    "Add transactions"
+                    {l.t("Add transactions", "Lägg till transaktioner")}
                 }
             }
         }
     }
 }
 
-fn fmt_opt_date(date: Option<chrono::NaiveDate>) -> String {
-    date.map(|d| d.format("%Y-%m-%d").to_string())
-        .unwrap_or_else(|| "Pending".to_string())
+fn fmt_opt_date(l: Lang, date: Option<chrono::NaiveDate>) -> String {
+    crate::fmt_date_lang(date, l)
 }
 
 /// Maps canonical column names to their one-based index.
@@ -222,14 +248,18 @@ fn default_column_map() -> ColumnMap {
     }
 }
 
-fn build_column_map(header: &[String]) -> Result<ColumnMap, String> {
+fn build_column_map(l: Lang, header: &[String]) -> Result<ColumnMap, String> {
     let find = |name: &str| header.iter().position(|h| h.eq_ignore_ascii_case(name));
+    let missing = |col: &str| {
+        l.s(
+            format!("Header must contain a `{col}` column"),
+            format!("Rubrikraden måste innehålla kolumnen `{col}`"),
+        )
+    };
 
-    let date = find("date").ok_or_else(|| "Header must contain a `date` column".to_string())?;
-    let description = find("description")
-        .ok_or_else(|| "Header must contain a `description` column".to_string())?;
-    let amount =
-        find("amount").ok_or_else(|| "Header must contain an `amount` column".to_string())?;
+    let date = find("date").ok_or_else(|| missing("date"))?;
+    let description = find("description").ok_or_else(|| missing("description"))?;
+    let amount = find("amount").ok_or_else(|| missing("amount"))?;
 
     Ok(ColumnMap {
         date,
@@ -245,6 +275,7 @@ fn split_line(line: &str, sep: char) -> Vec<String> {
 }
 
 fn parse_line(
+    l: Lang,
     line: &str,
     sep: char,
     map: &ColumnMap,
@@ -252,19 +283,30 @@ fn parse_line(
 ) -> Result<CreateTransactionRequest, String> {
     let cols = split_line(line, sep);
 
-    let description =
-        get_col(&cols, map.description).ok_or_else(|| "Missing description".to_string())?;
+    let err = |en: &str, sv: &str| l.s(en.to_string(), sv.to_string());
+
+    let description = get_col(&cols, map.description)
+        .ok_or_else(|| err("Missing description", "Beskrivning saknas"))?;
     if description.is_empty() {
-        return Err("Description cannot be empty".to_string());
+        return Err(err(
+            "Description cannot be empty",
+            "Beskrivningen får inte vara tom",
+        ));
     }
 
-    let amount_str = get_col(&cols, map.amount).ok_or_else(|| "Missing amount".to_string())?;
+    let amount_str =
+        get_col(&cols, map.amount).ok_or_else(|| err("Missing amount", "Belopp saknas"))?;
     let amount = amount_str
         .replace(',', ".")
         .parse::<Decimal>()
-        .map_err(|_| format!("Invalid amount: {}", amount_str))?;
+        .map_err(|_| {
+            l.s(
+                format!("Invalid amount: {amount_str}"),
+                format!("Ogiltigt belopp: {amount_str}"),
+            )
+        })?;
     if amount.is_zero() {
-        return Err("Amount cannot be zero".to_string());
+        return Err(err("Amount cannot be zero", "Beloppet får inte vara noll"));
     }
 
     let date = if let Some(raw) = get_col(&cols, map.date) {
@@ -272,8 +314,12 @@ fn parse_line(
             None
         } else {
             Some(
-                chrono::NaiveDate::parse_from_str(&raw, date_format)
-                    .map_err(|_| format!("Invalid date: {}", raw))?,
+                chrono::NaiveDate::parse_from_str(&raw, date_format).map_err(|_| {
+                    l.s(
+                        format!("Invalid date: {raw}"),
+                        format!("Ogiltigt datum: {raw}"),
+                    )
+                })?,
             )
         }
     } else {
@@ -287,7 +333,7 @@ fn parse_line(
         .trim()
         .to_ascii_uppercase();
     if currency.is_empty() {
-        return Err("Currency cannot be empty".to_string());
+        return Err(err("Currency cannot be empty", "Valutan får inte vara tom"));
     }
 
     let source = map
@@ -297,7 +343,7 @@ fn parse_line(
         .trim()
         .to_string();
     if source.is_empty() {
-        return Err("Source cannot be empty".to_string());
+        return Err(err("Source cannot be empty", "Källan får inte vara tom"));
     }
 
     Ok(CreateTransactionRequest {

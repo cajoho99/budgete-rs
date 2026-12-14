@@ -1,32 +1,39 @@
 // ── Page layout primitives ────────────────────────────────────────────────
 
 .view {
-  padding: 32px;
-  font-family: sans-serif;
+  padding: 36px clamp(20px, 3vw, 48px) 40px;
+  max-width: 1350px;
 
   &--narrow {
-    max-width: 560px;
+    max-width: 640px;
   }
   &--wide {
-    max-width: 960px;
+    max-width: 1040px;
   }
 
   // Upload page needs extra width for the manual bulk-entry table.
   &--upload {
-    max-width: 900px;
+    max-width: 980px;
   }
 }
 
+// Page heading: large Georgia serif, as in Moonlit / MoonTeach.
 .view__title {
-  margin: 0 0 24px;
-  font-size: 1.5rem;
+  margin: 0 0 26px;
+  font-family: var(--serif);
+  font-size: clamp(34px, 4.2vw, 52px);
+  font-weight: 500;
+  line-height: 1.06;
+  letter-spacing: -0.05em;
   color: var(--text-primary);
 }
 
 .view__section-title {
-  font-size: 1rem;
-  color: var(--text-secondary);
-  margin-bottom: 12px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+  margin: 0 0 12px;
 }
 
 // ── Two-column layout ─────────────────────────────────────────────────────
@@ -46,7 +53,12 @@
 
 @media (max-width: 640px) {
   .view {
-    padding: 16px;
+    padding: 22px 14px 28px;
+  }
+
+  .view__title {
+    font-size: clamp(30px, 8vw, 38px);
+    margin-bottom: 18px;
   }
 
   .two-col {
@@ -58,11 +70,249 @@
 // ── Tablet overrides (641 px – 1024 px) ───────────────────────────────────
 
 @media (min-width: 641px) and (max-width: 1024px) {
-  .view {
-    padding: 24px;
-  }
-
   .two-col {
     gap: 24px;
+  }
+}
+
+// ── Page heading (eyebrow · serif title · subtitle · actions) ─────────────
+
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 0 0 28px;
+
+  &__text {
+    min-width: 0;
+  }
+
+  &__eyebrow {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--forest-ink);
+  }
+
+  &__title {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: clamp(36px, 4.1vw, 58px);
+    font-weight: 500;
+    line-height: 1.06;
+    letter-spacing: -0.055em;
+    color: var(--text-primary);
+  }
+
+  &__subtitle {
+    margin: 8px 0 0;
+    max-width: 60ch;
+    font-size: 15px;
+    color: var(--text-muted);
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+
+    &:empty {
+      display: none;
+    }
+  }
+}
+
+// ── Panel (paper card with a titled header row) ───────────────────────────
+
+.panel {
+  min-width: 0;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-surface);
+  margin-bottom: 18px;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 18px 0;
+  }
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+
+    h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  &__body {
+    padding: 14px 18px 18px;
+  }
+
+  // A panel whose body holds a list that should run edge to edge.
+  &--flush &__body {
+    padding: 8px 0 6px;
+  }
+}
+
+// Panels inside grids handle spacing via the grid gap.
+.grid-2 > .panel,
+.grid-3 > .panel,
+.grid-main-side > .panel,
+.grid-main-side > div > .panel:last-child {
+  margin-bottom: 0;
+}
+
+// ── Pastel icon tiles ─────────────────────────────────────────────────────
+
+.tile {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+
+  .icon {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.tone-green {
+  background: var(--green);
+  color: var(--green-ink);
+}
+.tone-pink {
+  background: var(--pink);
+  color: var(--pink-ink);
+}
+.tone-butter {
+  background: var(--butter);
+  color: var(--butter-ink);
+}
+.tone-ice {
+  background: var(--ice);
+  color: var(--ice-ink);
+}
+.tone-lilac {
+  background: var(--lilac);
+  color: #5d4466;
+}
+
+[data-theme="dark"] .tone-lilac {
+  color: #e6d6ee;
+}
+
+// ── Grids ─────────────────────────────────────────────────────────────────
+
+.grid-2,
+.grid-3,
+.grid-main-side {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 18px;
+}
+
+.grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.grid-main-side {
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+}
+
+@media (max-width: 1024px) {
+  .grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .grid-main-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .grid-2,
+  .grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page-head {
+    align-items: flex-start;
+    margin-bottom: 20px;
+
+    &__title {
+      font-size: clamp(32px, 9vw, 40px);
+    }
+  }
+}
+
+// ── Empty / loading states ────────────────────────────────────────────────
+
+.empty-state {
+  margin: 0;
+  padding: 10px 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+// A compact navigational row (icon tile · text · arrow), as in MoonTeach.
+.link-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--text-primary);
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background: var(--bg-hover);
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+
+    strong {
+      font-size: 14px;
+      font-weight: 650;
+    }
+
+    small {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+  }
+
+  > .icon {
+    color: var(--text-dim);
   }
 }

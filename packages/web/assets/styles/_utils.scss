@@ -1,10 +1,10 @@
 // ── Amount colours ────────────────────────────────────────────────────────
 
 .amount-expense {
-  color: #dc2626;
+  color: var(--expense);
 }
 .amount-income {
-  color: #16a34a;
+  color: var(--income);
 }
 
 // ── Category / group colour dot ───────────────────────────────────────────
@@ -49,8 +49,8 @@
   color: var(--text-dim);
   background: var(--bg-row-alt);
   border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 1px 5px;
+  border-radius: 6px;
+  padding: 1px 6px;
   flex-shrink: 0;
 }
 
@@ -65,9 +65,9 @@
 // ── Feedback / status text ────────────────────────────────────────────────
 
 .text-error {
-  color: #dc2626;
+  color: var(--danger);
 }
 .text-loading {
-  color: #6366f1;
+  color: var(--forest-ink);
   font-weight: 600;
 }

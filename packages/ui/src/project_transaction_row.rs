@@ -28,17 +28,13 @@ pub fn ProjectTransactionRow(
             key: "{tid}",
             class: "project-tx-row",
             span { class: "project-row__date", "{date_str}" }
-            span {
-                class: "project-row__desc",
-                style: "font-size: 0.88rem; color: var(--text-secondary);",
-                "{desc}"
-            }
+            span { class: "project-row__desc", "{desc}" }
             if let Some(cat) = cat_name {
                 span { class: "project-row__cat", "{cat}" }
             }
             span {
                 class: "project-row__amount",
-                style: "font-size: 0.88rem; color: {amount_color};",
+                style: "color: {amount_color};",
                 "{amount_str}"
             }
             button {

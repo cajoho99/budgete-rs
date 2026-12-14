@@ -64,7 +64,7 @@ fn perceived_luminance(hex: &str) -> Option<f32> {
 /// Dark text for bright backgrounds, white for dark ones.
 pub fn contrast_text(hex: &str) -> &'static str {
     match perceived_luminance(hex) {
-        Some(l) if l > 155.0 => "#111827",
+        Some(l) if l > 155.0 => "#272e25",
         _ => "#ffffff",
     }
 }
@@ -85,13 +85,22 @@ pub fn fmt_date(date: Option<NaiveDate>) -> String {
         .unwrap_or_else(|| "Pending".to_string())
 }
 
+/// [`fmt_date`] with the "Pending" label in the UI language. Swedish uses
+/// "Reserverad", matching Nordea's "Reserverat" rows.
+pub fn fmt_date_lang(date: Option<NaiveDate>, lang: crate::Lang) -> String {
+    match date {
+        Some(_) => fmt_date(date),
+        None => lang.t("Pending", "Reserverad").to_string(),
+    }
+}
+
 /// Returns the CSS color used to render a transaction amount: green for
 /// income (≥ 0), red for expenses (< 0).
 pub fn tx_amount_color(amount: Decimal) -> &'static str {
     if amount >= Decimal::ZERO {
-        "#16a34a"
+        "var(--income)"
     } else {
-        "#dc2626"
+        "var(--expense)"
     }
 }
 
@@ -159,7 +168,7 @@ mod tests {
     #[test]
     fn contrast_text_bright_color_returns_dark_text() {
         // Pure white: luminance ≈ 255, well above threshold 155.
-        assert_eq!(contrast_text("#ffffff"), "#111827");
+        assert_eq!(contrast_text("#ffffff"), "#272e25");
     }
 
     #[test]
@@ -171,7 +180,7 @@ mod tests {
     #[test]
     fn contrast_text_medium_bright_yellow_returns_dark() {
         // Yellow #ffff00: luminance = 0.299*255 + 0.587*255 ≈ 226, above 155.
-        assert_eq!(contrast_text("#ffff00"), "#111827");
+        assert_eq!(contrast_text("#ffff00"), "#272e25");
     }
 
     #[test]
@@ -191,23 +200,25 @@ mod tests {
     #[test]
     fn fmt_date_none_returns_pending() {
         assert_eq!(fmt_date(None), "Pending");
+        assert_eq!(fmt_date_lang(None, crate::Lang::Sv), "Reserverad");
+        assert_eq!(fmt_date_lang(None, crate::Lang::En), "Pending");
     }
 
     // ── tx_amount_color ─────────────────────────────────────────────────────
 
     #[test]
     fn tx_amount_color_negative_is_red() {
-        assert_eq!(tx_amount_color(dec("-100.00")), "#dc2626");
+        assert_eq!(tx_amount_color(dec("-100.00")), "var(--expense)");
     }
 
     #[test]
     fn tx_amount_color_zero_is_green() {
-        assert_eq!(tx_amount_color(Decimal::ZERO), "#16a34a");
+        assert_eq!(tx_amount_color(Decimal::ZERO), "var(--income)");
     }
 
     #[test]
     fn tx_amount_color_positive_is_green() {
-        assert_eq!(tx_amount_color(dec("50.00")), "#16a34a");
+        assert_eq!(tx_amount_color(dec("50.00")), "var(--income)");
     }
 
     // ── hover_filter ─────────────────────────────────────────────────────────

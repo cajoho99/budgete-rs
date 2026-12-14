@@ -1,4 +1,4 @@
-use api::get_theme;
+use api::{get_lang, get_theme};
 use dioxus::document::eval;
 use dioxus::prelude::*;
 use views::{
@@ -100,6 +100,22 @@ fn App() -> Element {
     let dark_mode = use_signal(|| initial_dark);
     use_context_provider(|| dark_mode);
 
+    let lang_res = use_server_future(get_lang)?;
+    let initial_lang = lang_res()
+        .and_then(|r| r.ok())
+        .map(|s| ui::Lang::from_code(&s))
+        .unwrap_or_default();
+    let lang = use_signal(|| initial_lang);
+    use_context_provider(|| lang);
+
+    use_effect(move || {
+        let code = lang().code();
+        eval(&format!(
+            "document.documentElement.setAttribute('lang','{code}');\
+             document.cookie='lang={code};Path=/;Max-Age=31536000;SameSite=Lax';"
+        ));
+    });
+
     use_effect(move || {
         let theme = if dark_mode() { "dark" } else { "light" };
         eval(&format!(
@@ -122,63 +138,48 @@ fn App() -> Element {
 #[component]
 fn AppLayout() -> Element {
     let mut dark_mode = use_context::<Signal<bool>>();
+    let mut lang = use_context::<Signal<ui::Lang>>();
+    let l = lang();
 
     rsx! {
-        ui::Navbar {
-            dark_mode: dark_mode(),
-            on_toggle: move |_| *dark_mode.write() = !dark_mode(),
-            render_links: move |_| {
-                rsx! {
-                    Link {
-                        to: Route::Dashboard {},
-                        active_class: "nav-active",
-                        class: "nav-link",
-                        "Dashboard"
+        div { class: "app-shell",
+            ui::Navbar {
+                dark_mode: dark_mode(),
+                on_toggle: move |_| *dark_mode.write() = !dark_mode(),
+                on_toggle_lang: move |_| {
+                    let next = if lang().is_sv() { ui::Lang::En } else { ui::Lang::Sv };
+                    lang.set(next);
+                },
+                render_links: move |_| {
+                    rsx! {
+                        ui::NavGroup { label: l.t("Overview", "Översikt"),
+                            NavItem { to: Route::Dashboard {}, icon: "dashboard", label: l.t("Dashboard", "Hem") }
+                            NavItem { to: Route::Analytics {}, icon: "chart", label: l.t("Analytics", "Analys") }
+                        }
+                        ui::NavGroup { label: l.t("Money", "Pengar"),
+                            NavItem { to: Route::Upload {}, icon: "upload", label: l.t("Upload", "Importera") }
+                            NavItem { to: Route::Classify {}, icon: "tag", label: l.t("Classify", "Kategorisera") }
+                            NavItem { to: Route::Transactions {}, icon: "list", label: l.t("Transactions", "Transaktioner") }
+                            NavItem { to: Route::Projects {}, icon: "folder", label: l.t("Projects", "Projekt") }
+                        }
+                        ui::NavGroup { label: l.t("Settings", "Inställningar"),
+                            NavItem { to: Route::HouseholdSettings {}, icon: "house", label: l.t("Household", "Hushåll") }
+                        }
                     }
-                    Link {
-                        to: Route::Upload {},
-                        active_class: "nav-active",
-                        class: "nav-link",
-                        "Upload"
-                    }
-                    Link {
-                        to: Route::Classify {},
-                        active_class: "nav-active",
-                        class: "nav-link",
-                        "Classify"
-                    }
-                    Link {
-                        to: Route::Transactions {},
-                        active_class: "nav-active",
-                        class: "nav-link",
-                        "Transactions"
-                    }
-                    Link {
-                        to: Route::Projects {},
-                        active_class: "nav-active",
-                        class: "nav-link",
-                        "Projects"
-                    }
-                    Link {
-                        to: Route::Analytics {},
-                        active_class: "nav-active",
-                        class: "nav-link",
-                        "Analytics"
-                    }
-                    Link {
-                        to: Route::HouseholdSettings {},
-                        active_class: "nav-active",
-                        class: "nav-link",
-                        "Household"
-                    }
-                    a {
-                        href: "/api/auth/logout",
-                        class: "nav-link",
-                        "Log out"
-                    }
-                }
-            },
+                },
+            }
+            main { class: "app-main", Outlet::<Route> {} }
         }
-        Outlet::<Route> {}
+    }
+}
+
+/// A sidebar link with an icon; highlighted when its route is active.
+#[component]
+fn NavItem(to: Route, icon: &'static str, label: &'static str) -> Element {
+    rsx! {
+        Link { to, active_class: "nav-active", class: "nav-link",
+            ui::Icon { name: icon }
+            span { "{label}" }
+        }
     }
 }

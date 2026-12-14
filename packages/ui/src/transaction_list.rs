@@ -1,6 +1,7 @@
 use api::models::Transaction;
 use dioxus::prelude::*;
 
+use crate::i18n::use_lang;
 use crate::transaction_row::{ClassifyAction, TransactionRow, TxMenuAction};
 
 /// A scrollable list of transactions.
@@ -12,9 +13,10 @@ pub fn TransactionList(
     /// If provided, each row will show a kebab menu with Edit / Delete actions.
     menu_action: Option<TxMenuAction>,
 ) -> Element {
+    let l = use_lang();
     if transactions.is_empty() {
         return rsx! {
-            p { class: "tx-empty", "No transactions." }
+            p { class: "tx-empty", {l.t("No transactions.", "Inga transaktioner.")} }
         };
     }
 
@@ -25,11 +27,11 @@ pub fn TransactionList(
             // Header row — must use the same grid template as TransactionRow
             div {
                 class: "tx-list__header",
-                span { "Date" }
-                span { "Description" }
-                span { "Source" }
-                span { "Category" }
-                span { class: "tx-list__header-amount", "Amount" }
+                span { {l.t("Date", "Datum")} }
+                span { {l.t("Description", "Beskrivning")} }
+                span { {l.t("Source", "Källa")} }
+                span { {l.t("Category", "Kategori")} }
+                span { class: "tx-list__header-amount", {l.t("Amount", "Belopp")} }
             }
 
             for tx in transactions.iter() {

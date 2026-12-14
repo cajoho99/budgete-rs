@@ -1,5 +1,6 @@
 use api::{get_household_info, leave_household, regenerate_invite_code};
 use dioxus::prelude::*;
+use ui::{use_lang, PageHeader, Panel, Tone};
 
 #[component]
 pub fn HouseholdSettings() -> Element {
@@ -11,6 +12,7 @@ pub fn HouseholdSettings() -> Element {
     let mut leave_loading = use_signal(|| false);
     let mut leave_error = use_signal(|| Option::<String>::None);
     let nav = use_navigator();
+    let l = use_lang();
 
     let current_code = move || {
         override_code()
@@ -64,80 +66,124 @@ pub fn HouseholdSettings() -> Element {
     rsx! {
         div {
             class: "view view--narrow",
-            h1 { class: "view__title", "Household" }
 
             match info() {
-                None => rsx! { p { class: "text-muted", "Loading…" } },
-                Some(Err(e)) => rsx! { p { class: "form-error", "{e}" } },
-                Some(Ok(household)) => rsx! {
-                    div { class: "settings-section",
-                        h2 { class: "settings-section__title", "{household.name}" }
-                    }
-
-                    div { class: "settings-section",
-                        h3 { class: "settings-section__label", "Invite code" }
-                        p { class: "settings-section__hint",
-                            "Share this code with people you want to add to your household."
+                None => rsx! {
+                    PageHeader { title: l.t("Household", "Hushåll") }
+                    p { class: "empty-state", {l.t("Loading…", "Laddar…")} }
+                },
+                Some(Err(e)) => rsx! {
+                    PageHeader { title: l.t("Household", "Hushåll") }
+                    p { class: "form-error", "{e}" }
+                },
+                Some(Ok(household)) => {
+                    let member_count = household.members.len();
+                    rsx! {
+                        PageHeader {
+                            eyebrow: l.t("Household", "Hushåll"),
+                            title: household.name.clone(),
+                            subtitle: l.s(
+                                format!(
+                                    "{member_count} {} sharing this budget.",
+                                    if member_count == 1 { "member" } else { "members" }
+                                ),
+                                format!(
+                                    "{member_count} {} delar den här budgeten.",
+                                    if member_count == 1 { "medlem" } else { "medlemmar" }
+                                ),
+                            ),
                         }
-                        div { class: "invite-code-row",
-                            span { class: "invite-code", "{current_code().unwrap_or_default()}" }
+
+                        Panel {
+                            title: l.t("Invite code", "Inbjudningskod"),
+                            icon: "key",
+                            tone: Tone::Butter,
+                            p { class: "settings-hint",
+                                {l.t(
+                                    "Share this code with people you want to add to your household.",
+                                    "Dela koden med dem du vill lägga till i hushållet.",
+                                )}
+                            }
+                            div { class: "invite-code-row",
+                                span { class: "invite-code", "{current_code().unwrap_or_default()}" }
+                                button {
+                                    class: "btn-ghost",
+                                    onclick: on_copy,
+                                    if copied() {
+                                        {l.t("Copied!", "Kopierad!")}
+                                    } else {
+                                        {l.t("Copy", "Kopiera")}
+                                    }
+                                }
+                            }
+                            if let Some(err) = regen_error() {
+                                p { class: "form-error", "{err}" }
+                            }
                             button {
-                                class: "btn-ghost",
-                                onclick: on_copy,
-                                if copied() { "Copied!" } else { "Copy" }
+                                class: "btn-text",
+                                onclick: on_regen,
+                                disabled: regen_loading(),
+                                if regen_loading() {
+                                    {l.t("Regenerating…", "Skapar ny kod…")}
+                                } else {
+                                    {l.t("Regenerate code", "Skapa ny kod")}
+                                }
                             }
                         }
-                        if let Some(err) = regen_error() {
-                            p { class: "form-error", "{err}" }
-                        }
-                        button {
-                            class: "btn-ghost btn-ghost--sm",
-                            onclick: on_regen,
-                            disabled: regen_loading(),
-                            if regen_loading() { "Regenerating…" } else { "Regenerate code" }
-                        }
-                    }
 
-                    div { class: "settings-section",
-                        h3 { class: "settings-section__label", "Members" }
-                        ul { class: "member-list",
-                            for member in household.members {
-                                li { class: "member-item",
-                                    span { class: "member-avatar",
-                                        {member.name.as_deref()
-                                            .and_then(|n| n.chars().next())
-                                            .map(|c| c.to_uppercase().to_string())
-                                            .unwrap_or_else(|| "?".to_string())}
-                                    }
-                                    div { class: "member-info",
-                                        span { class: "member-name",
-                                            {member.name.as_deref().unwrap_or("Unknown")}
+                        Panel {
+                            title: l.t("Members", "Medlemmar"),
+                            icon: "users",
+                            tone: Tone::Green,
+                            ul { class: "member-list",
+                                for member in household.members {
+                                    li { class: "member-item",
+                                        span { class: "member-avatar",
+                                            {member.name.as_deref()
+                                                .and_then(|n| n.chars().next())
+                                                .map(|c| c.to_uppercase().to_string())
+                                                .unwrap_or_else(|| "?".to_string())}
                                         }
-                                        if let Some(email) = member.email {
-                                            span { class: "member-email", "{email}" }
+                                        div { class: "member-info",
+                                            span { class: "member-name",
+                                                {member.name.clone().unwrap_or_else(|| l.t("Unknown", "Okänd").to_string())}
+                                            }
+                                            if let Some(email) = member.email {
+                                                span { class: "member-email", "{email}" }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    div { class: "settings-section settings-section--danger",
-                        h3 { class: "settings-section__label", "Leave household" }
-                        p { class: "settings-section__hint",
-                            "You will be taken to the setup screen to create or join a different household."
-                        }
-                        if let Some(err) = leave_error() {
-                            p { class: "form-error", "{err}" }
-                        }
-                        button {
-                            class: "btn-danger",
-                            onclick: on_leave,
-                            disabled: leave_loading(),
-                            if leave_loading() { "Leaving…" } else { "Leave household" }
+                        Panel {
+                            title: l.t("Leave household", "Lämna hushållet"),
+                            icon: "logout",
+                            tone: Tone::Pink,
+                            class: "panel--danger",
+                            p { class: "settings-hint",
+                                {l.t(
+                                    "You will be taken to the setup screen to create or join a different household.",
+                                    "Du skickas till startsidan för att skapa eller gå med i ett annat hushåll.",
+                                )}
+                            }
+                            if let Some(err) = leave_error() {
+                                p { class: "form-error", "{err}" }
+                            }
+                            button {
+                                class: "btn-danger",
+                                onclick: on_leave,
+                                disabled: leave_loading(),
+                                if leave_loading() {
+                                    {l.t("Leaving…", "Lämnar…")}
+                                } else {
+                                    {l.t("Leave household", "Lämna hushållet")}
+                                }
+                            }
                         }
                     }
-                },
+                }
             }
         }
     }

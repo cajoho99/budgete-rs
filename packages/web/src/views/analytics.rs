@@ -9,7 +9,9 @@ use chrono::{Datelike, Local, NaiveDate};
 use dioxus::prelude::*;
 use rust_decimal::{prelude::ToPrimitive, Decimal};
 use std::collections::HashSet;
-use ui::{fmt_amount, tx_amount_color, TransactionList};
+use ui::{
+    fmt_amount, tx_amount_color, use_lang, Icon, PageHeader, Panel, StatCard, Tone, TransactionList,
+};
 use uuid::Uuid;
 
 use super::helpers::{build_groups, spend_net_expense};
@@ -165,57 +167,68 @@ pub fn Analytics() -> Element {
     };
     let net = total_income - total_expenses;
 
+    let l = use_lang();
+
     // Human-readable label for the selected range
     let range_label: String = match filter_mode() {
-        FilterMode::Month => format!("{} {}", date_from().format("%B"), sel_year()),
+        FilterMode::Month => format!("{} {}", l.month_name(sel_month()), sel_year()),
         FilterMode::Custom | FilterMode::Salary => format!("{} — {}", date_from(), date_to()),
+    };
+    let net_color = tx_amount_color(net).to_string();
+
+    let pill_class = move |mode: FilterMode| {
+        if filter_mode() == mode {
+            "mode-pill mode-pill--active"
+        } else {
+            "mode-pill"
+        }
     };
 
     rsx! {
         div {
             class: "view",
-            h1 { class: "view__title", "Analytics" }
-
-            // --- Filter mode toggle + fields ---
-            div { class: "analytics-filter-block",
-
+            PageHeader {
+                eyebrow: capitalize(&range_label),
+                title: l.t("Analytics", "Analys"),
+                subtitle: l.t(
+                    "Spending and income over time, by category and project.",
+                    "Utgifter och inkomster över tid, per kategori och projekt.",
+                ),
                 // Mode toggle pills
-                div { class: "analytics-mode-toggle",
+                div {
+                    class: "analytics-mode-toggle",
+                    role: "group",
+                    "aria-label": l.t("Period type", "Periodtyp"),
                     button {
-                        class: if matches!(filter_mode(), FilterMode::Month) {
-                            "mode-pill mode-pill--active"
-                        } else {
-                            "mode-pill"
-                        },
+                        class: pill_class(FilterMode::Month),
                         onclick: move |_| filter_mode.set(FilterMode::Month),
-                        "Month"
+                        {l.t("Month", "Månad")}
                     }
                     button {
-                        class: if matches!(filter_mode(), FilterMode::Custom) {
-                            "mode-pill mode-pill--active"
-                        } else {
-                            "mode-pill"
-                        },
+                        class: pill_class(FilterMode::Custom),
                         onclick: move |_| filter_mode.set(FilterMode::Custom),
-                        "Custom range"
+                        {l.t("Custom range", "Eget intervall")}
                     }
                     button {
-                        class: if matches!(filter_mode(), FilterMode::Salary) {
-                            "mode-pill mode-pill--active"
-                        } else {
-                            "mode-pill"
-                        },
+                        class: pill_class(FilterMode::Salary),
                         onclick: move |_| filter_mode.set(FilterMode::Salary),
-                        "Salary period"
+                        {l.t("Salary period", "Löneperiod")}
                     }
                 }
+            }
 
+            // --- Filter fields ---
+            Panel {
+                title: l.t("Period & filters", "Period & filter"),
+                icon: "calendar",
+                tone: Tone::Butter,
+                class: "analytics-filter-panel",
                 div { class: "analytics-filters",
 
                     // Month mode fields
                     if matches!(filter_mode(), FilterMode::Month) {
                         div { class: "form-field",
-                            label { class: "filter-label", "Month" }
+                            label { class: "filter-label", {l.t("Month", "Månad")} }
                             select {
                                 class: "input-std",
                                 value: "{sel_month()}",
@@ -228,18 +241,13 @@ pub fn Analytics() -> Element {
                                     option {
                                         value: "{m}",
                                         selected: sel_month() == m,
-                                        // Format any date with this month number to get the name
-                                        {
-                                            NaiveDate::from_ymd_opt(2000, m, 1)
-                                                .map(|d| d.format("%B").to_string())
-                                                .unwrap_or_default()
-                                        }
+                                        {capitalize(l.month_name(m))}
                                     }
                                 }
                             }
                         }
                         div { class: "form-field",
-                            label { class: "filter-label", "Year" }
+                            label { class: "filter-label", {l.t("Year", "År")} }
                             select {
                                 class: "input-std",
                                 value: "{sel_year()}",
@@ -262,7 +270,7 @@ pub fn Analytics() -> Element {
                     // Custom range fields
                     if matches!(filter_mode(), FilterMode::Custom) {
                         div { class: "form-field",
-                            label { class: "filter-label", "From" }
+                            label { class: "filter-label", {l.t("From", "Från")} }
                             input {
                                 r#type: "date",
                                 class: "input-std",
@@ -271,7 +279,7 @@ pub fn Analytics() -> Element {
                             }
                         }
                         div { class: "form-field",
-                            label { class: "filter-label", "To" }
+                            label { class: "filter-label", {l.t("To", "Till")} }
                             input {
                                 r#type: "date",
                                 class: "input-std",
@@ -284,7 +292,7 @@ pub fn Analytics() -> Element {
                     // Salary / budget-period fields
                     if matches!(filter_mode(), FilterMode::Salary) {
                         div { class: "form-field",
-                            label { class: "filter-label", "Duration" }
+                            label { class: "filter-label", {l.t("Duration", "Längd")} }
                             select {
                                 class: "input-std",
                                 value: duration_value(&period_cfg()),
@@ -304,19 +312,19 @@ pub fn Analytics() -> Element {
                                         }
                                     }
                                 },
-                                option { value: "day:1", selected: duration_value(&period_cfg()) == "day:1", "1 day" }
-                                option { value: "day:7", selected: duration_value(&period_cfg()) == "day:7", "7 days" }
-                                option { value: "day:14", selected: duration_value(&period_cfg()) == "day:14", "14 days" }
-                                option { value: "month:1", selected: duration_value(&period_cfg()) == "month:1", "1 month" }
-                                option { value: "month:2", selected: duration_value(&period_cfg()) == "month:2", "2 months (bi-monthly)" }
-                                option { value: "month:3", selected: duration_value(&period_cfg()) == "month:3", "3 months (quarterly)" }
-                                option { value: "month:12", selected: duration_value(&period_cfg()) == "month:12", "12 months (yearly)" }
+                                option { value: "day:1", selected: duration_value(&period_cfg()) == "day:1", {l.t("1 day", "1 dag")} }
+                                option { value: "day:7", selected: duration_value(&period_cfg()) == "day:7", {l.t("7 days", "7 dagar")} }
+                                option { value: "day:14", selected: duration_value(&period_cfg()) == "day:14", {l.t("14 days", "14 dagar")} }
+                                option { value: "month:1", selected: duration_value(&period_cfg()) == "month:1", {l.t("1 month", "1 månad")} }
+                                option { value: "month:2", selected: duration_value(&period_cfg()) == "month:2", {l.t("2 months (bi-monthly)", "2 månader (varannan månad)")} }
+                                option { value: "month:3", selected: duration_value(&period_cfg()) == "month:3", {l.t("3 months (quarterly)", "3 månader (kvartal)")} }
+                                option { value: "month:12", selected: duration_value(&period_cfg()) == "month:12", {l.t("12 months (yearly)", "12 månader (år)")} }
                             }
                         }
 
                         if matches!(period_cfg().unit, PeriodUnit::Month) {
                             div { class: "form-field",
-                                label { class: "filter-label", "Start day" }
+                                label { class: "filter-label", {l.t("Start day", "Startdag")} }
                                 input {
                                     r#type: "number",
                                     class: "input-std",
@@ -340,7 +348,7 @@ pub fn Analytics() -> Element {
                             }
                             if period_cfg().count > 1 {
                                 div { class: "form-field",
-                                    label { class: "filter-label", "Start month" }
+                                    label { class: "filter-label", {l.t("Start month", "Startmånad")} }
                                     select {
                                         class: "input-std",
                                         value: "{period_cfg().anchor.month()}",
@@ -361,11 +369,7 @@ pub fn Analytics() -> Element {
                                             option {
                                                 value: "{m}",
                                                 selected: period_cfg().anchor.month() == m,
-                                                {
-                                                    NaiveDate::from_ymd_opt(2000, m, 1)
-                                                        .map(|d| d.format("%B").to_string())
-                                                        .unwrap_or_default()
-                                                }
+                                                {capitalize(l.month_name(m))}
                                             }
                                         }
                                     }
@@ -382,12 +386,12 @@ pub fn Analytics() -> Element {
                                             period_offset.set(0);
                                         },
                                     }
-                                    span { "Respect red days" }
+                                    span { {l.t("Respect red days", "Ta hänsyn till röda dagar")} }
                                 }
                             }
                         } else {
                             div { class: "form-field",
-                                label { class: "filter-label", "Start date" }
+                                label { class: "filter-label", {l.t("Start date", "Startdatum")} }
                                 input {
                                     r#type: "date",
                                     class: "input-std",
@@ -410,12 +414,14 @@ pub fn Analytics() -> Element {
                                     let cfg = period_cfg();
                                     spawn(async move {
                                         match set_budget_period(cfg).await {
-                                            Ok(_) => save_msg.set(Some("Saved".to_string())),
-                                            Err(e) => save_msg.set(Some(format!("Error: {e}"))),
+                                            Ok(_) => save_msg.set(Some(l.t("Saved", "Sparat").to_string())),
+                                            Err(e) => {
+                                                save_msg.set(Some(format!("{}: {e}", l.t("Error", "Fel"))))
+                                            }
                                         }
                                     });
                                 },
-                                "Save period"
+                                {l.t("Save period", "Spara period")}
                             }
                         }
                     }
@@ -423,13 +429,13 @@ pub fn Analytics() -> Element {
                     // Project filter — always visible
                     if !groups.is_empty() {
                         div { class: "form-field",
-                            label { class: "filter-label", "Project" }
+                            label { class: "filter-label", {l.t("Project", "Projekt")} }
                             select {
                                 class: "input-std",
                                 onchange: move |e: Event<FormData>| {
                                     selected_group.set(Uuid::parse_str(&e.value()).ok());
                                 },
-                                option { value: "", "All projects" }
+                                option { value: "", {l.t("All projects", "Alla projekt")} }
                                 for g in groups.iter() {
                                     option { value: "{g.id}", "{g.name}" }
                                 }
@@ -437,114 +443,131 @@ pub fn Analytics() -> Element {
                         }
                     }
                 }
-            }
 
-            // --- Salary period navigation ---
-            if matches!(filter_mode(), FilterMode::Salary) {
-                div { class: "salary-nav",
-                    button {
-                        class: "btn-ghost btn-ghost--sm",
-                        onclick: move |_| period_offset.set(period_offset() - 1),
-                        "‹ Prev"
-                    }
-                    span { class: "salary-nav__label", "{range_label}" }
-                    button {
-                        class: "btn-ghost btn-ghost--sm",
-                        // The period at offset 0 contains today; any later period
-                        // hasn't started yet, so don't allow navigating into the future.
-                        disabled: period_offset() >= 0,
-                        onclick: move |_| period_offset.set(period_offset() + 1),
-                        "Next ›"
-                    }
-                    button {
-                        class: "btn-text",
-                        onclick: move |_| period_offset.set(0),
-                        "This period"
-                    }
-                    if let Some(msg) = save_msg() {
-                        span { class: "salary-nav__saved", "{msg}" }
+                // --- Salary period navigation ---
+                if matches!(filter_mode(), FilterMode::Salary) {
+                    div { class: "salary-nav",
+                        button {
+                            class: "btn-ghost btn-ghost--sm",
+                            onclick: move |_| period_offset.set(period_offset() - 1),
+                            Icon { name: "chevron-left" }
+                            {l.t("Prev", "Föregående")}
+                        }
+                        span { class: "salary-nav__label", "{range_label}" }
+                        button {
+                            class: "btn-ghost btn-ghost--sm",
+                            // The period at offset 0 contains today; any later period
+                            // hasn't started yet, so don't allow navigating into the future.
+                            disabled: period_offset() >= 0,
+                            onclick: move |_| period_offset.set(period_offset() + 1),
+                            {l.t("Next", "Nästa")}
+                            Icon { name: "chevron-right" }
+                        }
+                        button {
+                            class: "btn-text",
+                            onclick: move |_| period_offset.set(0),
+                            {l.t("This period", "Denna period")}
+                        }
+                        if let Some(msg) = save_msg() {
+                            span { class: "salary-nav__saved", "{msg}" }
+                        }
                     }
                 }
             }
 
             // --- Summary cards ---
-            div { class: "analytics-summary",
-                div { class: "summary-card summary-card--expense",
-                    span { class: "summary-card__label", "Expenses" }
-                    span { class: "summary-card__value", "{fmt_amount(total_expenses)}" }
+            div { class: "grid-3 analytics-summary",
+                StatCard {
+                    label: l.t("Expenses", "Utgifter").to_string(),
+                    value: fmt_amount(total_expenses),
+                    sub_label: None,
+                    value_color: "var(--expense)".to_string(),
+                    icon: "trending-down",
+                    tone: Tone::Pink,
                 }
-                div { class: "summary-card summary-card--income",
-                    span { class: "summary-card__label", "Income" }
-                    span { class: "summary-card__value", "{fmt_amount(total_income)}" }
+                StatCard {
+                    label: l.t("Income", "Inkomster").to_string(),
+                    value: fmt_amount(total_income),
+                    sub_label: None,
+                    value_color: "var(--income)".to_string(),
+                    icon: "trending-up",
+                    tone: Tone::Green,
                 }
-                div {
-                    class: "summary-card summary-card--net",
-                    style: "color: {tx_amount_color(net)};",
-                    span { class: "summary-card__label", "Net" }
-                    span { class: "summary-card__value", "{fmt_amount(net)}" }
+                StatCard {
+                    label: l.t("Net", "Netto").to_string(),
+                    value: fmt_amount(net),
+                    sub_label: None,
+                    value_color: net_color,
+                    icon: "wallet",
+                    tone: Tone::Butter,
                 }
             }
 
             // --- Overview section ---
-            // Single month: totals already shown in summary cards; just show a label.
-            // Multi-month: show month-by-month breakdown table.
+            // Single month / salary period: totals are already in the summary cards.
+            // Multi-month: show a month-by-month breakdown table.
             match over_time_res() {
-                None => rsx! { p { "Loading…" } },
-                Some(Err(e)) => rsx! { p { class: "text-error", "Error: {e}" } },
+                None => rsx! { p { class: "empty-state", {l.t("Loading…", "Laddar…")} } },
+                Some(Err(e)) => rsx! { p { class: "text-error", "{l.t(\"Error\", \"Fel\")}: {e}" } },
                 Some(Ok(rows)) if rows.is_empty() => rsx! {
-                    p { style: "color: var(--text-muted); margin-bottom: 24px;",
-                        "No data for selected range."
+                    p { class: "empty-state analytics-empty",
+                        {l.t("No data for the selected range.", "Ingen data för valt intervall.")}
                     }
                 },
-                Some(Ok(rows)) if rows.len() == 1 || matches!(filter_mode(), FilterMode::Salary) => {
-                    rsx! {
-                        p { class: "analytics-range-label", "Showing: {range_label}" }
-                    }
-                }
+                Some(Ok(rows)) if rows.len() == 1 || matches!(filter_mode(), FilterMode::Salary) => rsx! {},
                 Some(Ok(rows)) => rsx! {
-                    h2 { class: "view__section-title", "Monthly breakdown" }
-                    div {
-                        class: "time-table",
+                    Panel {
+                        title: l.t("Monthly breakdown", "Per månad"),
+                        icon: "calendar",
+                        tone: Tone::Ice,
                         div {
-                            class: "time-table__header",
-                            span { "Period" }
-                            span { class: "time-table__header-r", "Expenses" }
-                            span { class: "time-table__header-r", "Income" }
-                            span { class: "time-table__header-r", "Net" }
-                        }
-                        for row in rows.iter() {
-                            {
-                                let row_net = row.income - row.expenses;
-                                rsx! {
-                                    div {
-                                        key: "{row.period_label}",
-                                        class: "time-table__row",
-                                        span { class: "time-table__period", "{row.period_label}" }
-                                        span { class: "time-table__expense", "{fmt_amount(row.expenses)}" }
-                                        span { class: "time-table__income",  "{fmt_amount(row.income)}" }
-                                        span { class: "{net_class(row_net)}", "{fmt_amount(row_net)}" }
+                            class: "time-table",
+                            div {
+                                class: "time-table__header",
+                                span { {l.t("Period", "Period")} }
+                                span { class: "time-table__header-r", {l.t("Expenses", "Utgifter")} }
+                                span { class: "time-table__header-r", {l.t("Income", "Inkomster")} }
+                                span { class: "time-table__header-r", {l.t("Net", "Netto")} }
+                            }
+                            for row in rows.iter() {
+                                {
+                                    let row_net = row.income - row.expenses;
+                                    rsx! {
+                                        div {
+                                            key: "{row.period_label}",
+                                            class: "time-table__row",
+                                            span { class: "time-table__period", "{row.period_label}" }
+                                            span { class: "time-table__expense", "{fmt_amount(row.expenses)}" }
+                                            span { class: "time-table__income",  "{fmt_amount(row.income)}" }
+                                            span { class: "{net_class(row_net)}", "{fmt_amount(row_net)}" }
+                                        }
                                     }
                                 }
                             }
-                        }
-                        div {
-                            class: "time-table__row time-table__row--total",
-                            span { class: "time-table__period", "Total" }
-                            span { class: "time-table__expense", "{fmt_amount(total_expenses)}" }
-                            span { class: "time-table__income", "{fmt_amount(total_income)}" }
-                            span { class: "{net_class(net)}", "{fmt_amount(net)}" }
+                            div {
+                                class: "time-table__row time-table__row--total",
+                                span { class: "time-table__period", {l.t("Total", "Totalt")} }
+                                span { class: "time-table__expense", "{fmt_amount(total_expenses)}" }
+                                span { class: "time-table__income", "{fmt_amount(total_income)}" }
+                                span { class: "{net_class(net)}", "{fmt_amount(net)}" }
+                            }
                         }
                     }
                 },
             }
 
             // --- By category ---
-            h2 { class: "view__section-title", "By category" }
+            Panel {
+                title: l.t("By category", "Per kategori"),
+                icon: "pie",
+                tone: Tone::Pink,
             match category_spend_res() {
-                None => rsx! { p { "Loading…" } },
-                Some(Err(e)) => rsx! { p { class: "text-error", "Error: {e}" } },
+                None => rsx! { p { class: "empty-state", {l.t("Loading…", "Laddar…")} } },
+                Some(Err(e)) => rsx! { p { class: "text-error", "{l.t(\"Error\", \"Fel\")}: {e}" } },
                 Some(Ok(cats)) if cats.is_empty() => rsx! {
-                    p { style: "color: var(--text-muted);", "No categorised transactions in this range." }
+                    p { class: "empty-state",
+                        {l.t("No categorised transactions in this range.", "Inga kategoriserade transaktioner i det här intervallet.")}
+                    }
                 },
                 Some(Ok(cats)) => {
                     let cat_groups = build_groups(&cats);
@@ -563,9 +586,9 @@ pub fn Analytics() -> Element {
                                 span { class: "cat-bars__head-spacer" }
                                 // Empty cell matching the per-row percentage column.
                                 span { class: "cat-bar__pct" }
-                                span { class: "cat-bar__debit", "Spent" }
-                                span { class: "cat-bar__credit", "Received" }
-                                span { class: "cat-bar__net", "Net" }
+                                span { class: "cat-bar__debit", {l.t("Spent", "Utgift")} }
+                                span { class: "cat-bar__credit", {l.t("Received", "Inkomst")} }
+                                span { class: "cat-bar__net", {l.t("Net", "Netto")} }
                             }
                             for group in cat_groups.iter() {
                                 {
@@ -591,7 +614,6 @@ pub fn Analytics() -> Element {
                                             class: "cat-bar",
                                             div {
                                                 class: "cat-bar__label-row-wrap",
-                                                style: "display: flex; flex-direction: column; gap: 4px;",
                                                 div {
                                                     class: "{label_class}",
                                                     onclick: move |_| {
@@ -706,23 +728,52 @@ pub fn Analytics() -> Element {
                     }
                 },
             }
-
-            // --- Transaction drill-down toggle ---
-            button {
-                onclick: move |_| show_transactions.set(!show_transactions()),
-                class: "btn-toggle",
-                if show_transactions() { "Hide transactions" } else { "Show all transactions" }
             }
 
-            if show_transactions() {
-                match transactions_res() {
-                    None => rsx! { p { "Loading…" } },
-                    Some(Err(e)) => rsx! { p { class: "text-error", "Error: {e}" } },
-                    Some(Ok(txs)) => rsx! {
-                        TransactionList { transactions: txs, classify_action: None }
-                    },
+            // --- Transaction drill-down ---
+            Panel {
+                title: l.t("Transactions", "Transaktioner"),
+                icon: "list",
+                tone: Tone::Lilac,
+                class: "analytics-tx-panel",
+                actions: rsx! {
+                    button {
+                        onclick: move |_| show_transactions.set(!show_transactions()),
+                        class: "btn-ghost",
+                        "aria-expanded": "{show_transactions()}",
+                        if show_transactions() {
+                            {l.t("Hide", "Dölj")}
+                        } else {
+                            {l.t("Show all", "Visa alla")}
+                        }
+                    }
+                },
+                if show_transactions() {
+                    match transactions_res() {
+                        None => rsx! { p { class: "empty-state", {l.t("Loading…", "Laddar…")} } },
+                        Some(Err(e)) => rsx! { p { class: "text-error", "{l.t(\"Error\", \"Fel\")}: {e}" } },
+                        Some(Ok(txs)) => rsx! {
+                            TransactionList { transactions: txs, classify_action: None }
+                        },
+                    }
+                } else {
+                    p { class: "empty-state",
+                        {l.t(
+                            "Every transaction in the selected range, excluding ignored categories.",
+                            "Alla transaktioner i valt intervall, utom ignorerade kategorier.",
+                        )}
+                    }
                 }
             }
         }
+    }
+}
+
+/// Uppercase the first letter (Swedish month names are lowercase).
+fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
     }
 }

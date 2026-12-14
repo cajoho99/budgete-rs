@@ -2,6 +2,9 @@ use api::models::CreateTransactionRequest;
 use dioxus::prelude::*;
 use rust_decimal::Decimal;
 
+use crate::i18n::use_lang;
+use crate::Icon;
+
 /// Spreadsheet-like form for adding many transactions at once.
 ///
 /// Each row exposes date, description, amount, currency and source. New rows
@@ -21,6 +24,7 @@ pub fn BulkTransactionForm(
         source: String,
     }
 
+    let l = use_lang();
     let mut rows = use_signal(|| {
         vec![Row {
             currency: "SEK".to_string(),
@@ -56,18 +60,27 @@ pub fn BulkTransactionForm(
 
             let description = row.description.trim().to_string();
             if description.is_empty() {
-                first_error = Some(format!("Row {}: description is required", idx + 1));
+                first_error = Some(l.s(
+                    format!("Row {}: description is required", idx + 1),
+                    format!("Rad {}: beskrivning saknas", idx + 1),
+                ));
                 continue;
             }
 
             let amount = match row.amount.replace(',', ".").parse::<Decimal>() {
                 Ok(v) if !v.is_zero() => v,
                 Ok(_) => {
-                    first_error = Some(format!("Row {}: amount cannot be zero", idx + 1));
+                    first_error = Some(l.s(
+                        format!("Row {}: amount cannot be zero", idx + 1),
+                        format!("Rad {}: beloppet får inte vara noll", idx + 1),
+                    ));
                     continue;
                 }
                 Err(_) => {
-                    first_error = Some(format!("Row {}: invalid amount", idx + 1));
+                    first_error = Some(l.s(
+                        format!("Row {}: invalid amount", idx + 1),
+                        format!("Rad {}: ogiltigt belopp", idx + 1),
+                    ));
                     continue;
                 }
             };
@@ -78,9 +91,9 @@ pub fn BulkTransactionForm(
                 match chrono::NaiveDate::parse_from_str(row.date.trim(), "%Y-%m-%d") {
                     Ok(d) => Some(d),
                     Err(_) => {
-                        first_error = Some(format!(
-                            "Row {}: invalid date format. Use YYYY-MM-DD",
-                            idx + 1
+                        first_error = Some(l.s(
+                            format!("Row {}: invalid date format. Use YYYY-MM-DD", idx + 1),
+                            format!("Rad {}: ogiltigt datum. Använd ÅÅÅÅ-MM-DD", idx + 1),
                         ));
                         continue;
                     }
@@ -89,13 +102,19 @@ pub fn BulkTransactionForm(
 
             let currency = row.currency.trim().to_ascii_uppercase().to_string();
             if currency.is_empty() {
-                first_error = Some(format!("Row {}: currency is required", idx + 1));
+                first_error = Some(l.s(
+                    format!("Row {}: currency is required", idx + 1),
+                    format!("Rad {}: valuta saknas", idx + 1),
+                ));
                 continue;
             }
 
             let source = row.source.trim().to_string();
             if source.is_empty() {
-                first_error = Some(format!("Row {}: source is required", idx + 1));
+                first_error = Some(l.s(
+                    format!("Row {}: source is required", idx + 1),
+                    format!("Rad {}: källa saknas", idx + 1),
+                ));
                 continue;
             }
 
@@ -114,7 +133,13 @@ pub fn BulkTransactionForm(
         }
 
         if reqs.is_empty() {
-            error.set(Some("Add at least one transaction".to_string()));
+            error.set(Some(
+                l.t(
+                    "Add at least one transaction",
+                    "Lägg till minst en transaktion",
+                )
+                .to_string(),
+            ));
             return;
         }
 
@@ -128,16 +153,15 @@ pub fn BulkTransactionForm(
 
     rsx! {
         div {
-            class: "form-card bulk-form",
-            p { class: "form-card__title", "Add multiple transactions" }
+            class: "bulk-form",
 
             div {
                 class: "bulk-form__header",
-                span { "Date" }
-                span { "Description" }
-                span { "Amount" }
-                span { "Currency" }
-                span { "Source" }
+                span { {l.t("Date", "Datum")} }
+                span { {l.t("Description", "Beskrivning")} }
+                span { {l.t("Amount", "Belopp")} }
+                span { {l.t("Currency", "Valuta")} }
+                span { {l.t("Source", "Källa")} }
                 span {}
             }
 
@@ -157,7 +181,7 @@ pub fn BulkTransactionForm(
                         class: "input-std",
                         disabled: loading,
                         value: rows()[idx].description.clone(),
-                        placeholder: "Description",
+                        placeholder: l.t("Description", "Beskrivning"),
                         oninput: move |e| rows.write()[idx].description = e.value(),
                     }
                     input {
@@ -187,7 +211,9 @@ pub fn BulkTransactionForm(
                         class: "btn-ghost btn-ghost--sm",
                         disabled: loading,
                         onclick: move |_| remove_row(idx),
-                        "Remove"
+                        title: l.t("Remove row", "Ta bort rad"),
+                        "aria-label": l.t("Remove row", "Ta bort rad"),
+                        Icon { name: "x" }
                     }
                 }
             }
@@ -202,13 +228,14 @@ pub fn BulkTransactionForm(
                     class: "btn-ghost",
                     disabled: loading,
                     onclick: add_row,
-                    "+ Add row"
+                    Icon { name: "plus" }
+                    {l.t("Add row", "Lägg till rad")}
                 }
                 button {
                     class: "btn-primary",
                     disabled: loading,
                     onclick: submit,
-                    "Add transactions"
+                    {l.t("Add transactions", "Lägg till transaktioner")}
                 }
             }
         }

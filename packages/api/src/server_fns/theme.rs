@@ -32,3 +32,26 @@ pub async fn get_theme() -> Result<String, ServerFnError> {
 
     Ok("light".to_string())
 }
+
+/// Returns the UI language code (`"en"` or `"sv"`) from the `lang` cookie so
+/// the first server render is already in the user's language.
+#[server]
+pub async fn get_lang() -> Result<String, ServerFnError> {
+    use dioxus::prelude::dioxus_fullstack::FullstackContext;
+
+    let Some(ctx) = FullstackContext::current() else {
+        return Ok("en".to_string());
+    };
+    let headers = ctx.parts_mut().headers.clone();
+    let Some(cookie_str) = headers.get("cookie").and_then(|v| v.to_str().ok()) else {
+        return Ok("en".to_string());
+    };
+    for part in cookie_str.split(';') {
+        if let Some((key, val)) = part.trim().split_once('=') {
+            if key.trim() == "lang" && val.trim() == "sv" {
+                return Ok("sv".to_string());
+            }
+        }
+    }
+    Ok("en".to_string())
+}
