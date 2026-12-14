@@ -144,23 +144,20 @@ pub fn Classify() -> Element {
         .map(|state| state.remaining);
     let eyebrow = remaining.map(|n| match n {
         0 => l.t("All caught up", "Allt är klart").to_string(),
-        1 => l.t("1 transaction left", "1 transaktion kvar").to_string(),
-        n => l.s(
-            format!("{n} transactions left"),
-            format!("{n} transaktioner kvar"),
-        ),
+        1 => l.t("1 purchase left", "1 köp kvar").to_string(),
+        n => l.s(format!("{n} purchases left"), format!("{n} köp kvar")),
     });
-    let ignore_label = l.t("Ignore in totals", "Räkna inte med i summor");
+    let ignore_label = l.t("Don't count in the budget", "Räkna inte med i budgeten");
 
     rsx! {
         div {
             class: "view classify-view",
             PageHeader {
                 eyebrow,
-                title: l.t("Classify", "Kategorisera"),
+                title: l.t("Sort purchases", "Sortera köp"),
                 subtitle: l.t(
-                    "Give each transaction a category, one at a time.",
-                    "Ge varje transaktion en kategori, en i taget.",
+                    "Tell the app what each purchase was for – one at a time. It learns and starts suggesting.",
+                    "Berätta vad varje köp var för något – ett i taget. Appen lär sig och börjar föreslå.",
                 ),
                 if last_classified().is_some() {
                     button { onclick: on_undo, class: "btn-undo",
@@ -186,12 +183,12 @@ pub fn Classify() -> Element {
                                     div { class: "classify-done",
                                         span { class: "tile tone-green classify-done__tile", Icon { name: "inbox" } }
                                         p { class: "classify-done__title",
-                                            {l.t("All transactions classified", "Alla transaktioner har kategori")}
+                                            {l.t("Everything is sorted", "Allt är sorterat")}
                                         }
                                         p { class: "classify-done__sub",
                                             {l.t(
-                                                "New imports will show up here.",
-                                                "Nya importer dyker upp här.",
+                                                "New purchases will show up here.",
+                                                "Nya köp dyker upp här.",
                                             )}
                                         }
                                     }
@@ -368,7 +365,7 @@ pub fn Classify() -> Element {
                                                 }
                                                 span { class: "cat-node__parent-name", "{parent_name}" }
                                                 if parent_ignored {
-                                                    span { class: "ignored-badge", {l.t("ignored", "ignoreras")} }
+                                                    span { class: "ignored-badge", {l.t("not counted", "räknas inte")} }
                                                 }
                                                 button {
                                                     onclick: move |_| {
@@ -459,7 +456,7 @@ pub fn Classify() -> Element {
                                                                 }
                                                                 span { class: "cat-node__sub-name", "{sub_name}" }
                                                                 if sub_ignored {
-                                                                    span { class: "ignored-badge", {l.t("ignored", "ignoreras")} }
+                                                                    span { class: "ignored-badge", {l.t("not counted", "räknas inte")} }
                                                                 }
                                                                 button {
                                                                     onclick: move |_| {

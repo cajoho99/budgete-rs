@@ -68,7 +68,7 @@ fn EditModal(
                 // Stop clicks inside the modal from closing it
                 onclick: move |e| e.stop_propagation(),
 
-                h3 { class: "tx-modal__title", {l.t("Edit transaction", "Redigera transaktion")} }
+                h3 { class: "tx-modal__title", {l.t("Edit purchase", "Ändra köp")} }
 
                 div { class: "form-field",
                     label { class: "form-label", {l.t("Date", "Datum")} }
@@ -227,7 +227,7 @@ pub fn TransactionRow(
                             }
                         }
                     },
-                    option { value: "", selected: cat.is_none(), {l.t("— unclassify —", "— ingen kategori —")} }
+                    option { value: "", selected: cat.is_none(), {l.t("— not sorted —", "— ej sorterad —")} }
                     for c in action.categories.iter() {
                         option {
                             value: "{c.id}",

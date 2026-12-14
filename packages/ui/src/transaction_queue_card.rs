@@ -75,8 +75,8 @@ pub fn TransactionQueueCard(
             if !has_any_subcats {
                 p { class: "queue-card__no-cats",
                     {l.t(
-                        "Add subcategories to begin classifying.",
-                        "Lägg till underkategorier för att börja kategorisera.",
+                        "Add a few categories to start sorting.",
+                        "Lägg till några kategorier för att börja sortera.",
                     )}
                 }
             } else {

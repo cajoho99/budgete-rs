@@ -36,15 +36,15 @@ pub fn Transactions() -> Element {
         div {
             class: "view view--wide",
             PageHeader {
-                eyebrow: l.t("Ledger", "Kassabok"),
-                title: l.t("Transactions", "Transaktioner"),
+                eyebrow: l.t("All money in and out", "Alla pengar in och ut"),
+                title: l.t("History", "Historik"),
                 subtitle: l.t(
-                    "Every booked transaction. Change a category inline, or edit and delete from the row menu.",
-                    "Alla bokförda transaktioner. Byt kategori direkt i listan, eller redigera och ta bort via radens meny.",
+                    "Every purchase and payment, newest first. Change the category right in the list, or use ··· to edit or remove.",
+                    "Alla köp och inbetalningar, nyast först. Byt kategori direkt i listan, eller använd ··· för att ändra eller ta bort.",
                 ),
                 Link { to: Route::Upload {}, class: "btn-ghost tx-head-action",
                     Icon { name: "upload" }
-                    {l.t("Import", "Importera")}
+                    {l.t("Add", "Lägg till")}
                 }
             }
 
@@ -59,13 +59,13 @@ pub fn Transactions() -> Element {
                     let count = txs.len();
                     rsx! {
                         Panel {
-                            title: l.t("All transactions", "Alla transaktioner"),
+                            title: l.t("Purchases and income", "Köp och inbetalningar"),
                             icon: "list",
                             tone: Tone::Ice,
                             class: "panel--flush tx-panel",
                             actions: rsx! {
                                 span { class: "tx-panel__count",
-                                    {l.s(format!("{count} booked"), format!("{count} bokförda"))}
+                                    {l.s(format!("{count} in total"), format!("{count} totalt"))}
                                 }
                             },
                             TransactionList {

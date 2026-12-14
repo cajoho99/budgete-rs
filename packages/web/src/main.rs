@@ -2,8 +2,8 @@ use api::{get_lang, get_theme};
 use dioxus::document::eval;
 use dioxus::prelude::*;
 use views::{
-    Analytics, Classify, Dashboard, HouseholdSettings, HouseholdSetup, Login, Projects,
-    Transactions, Upload,
+    Analytics, Budget, Classify, HouseholdSettings, HouseholdSetup, Login, Projects, Transactions,
+    Upload,
 };
 
 mod views;
@@ -19,7 +19,7 @@ enum Route {
 
     #[layout(AppLayout)]
         #[route("/")]
-        Dashboard {},
+        Budget {},
         #[route("/upload")]
         Upload {},
         #[route("/classify")]
@@ -164,17 +164,16 @@ fn AppLayout() -> Element {
                 },
                 render_links: move |_| {
                     rsx! {
-                        ui::NavGroup { label: l.t("Overview", "Översikt"),
-                            NavItem { to: Route::Dashboard {}, icon: "dashboard", label: l.t("Dashboard", "Hem") }
-                            NavItem { to: Route::Analytics {}, icon: "chart", label: l.t("Analytics", "Analys") }
+                        // Everyday things first, in plain words; the rest under "More".
+                        ui::NavGroup { label: l.t("Everyday", "Vardag"),
+                            NavItem { to: Route::Budget {}, icon: "wallet", label: l.t("Budget", "Budget") }
+                            NavItem { to: Route::Classify {}, icon: "tag", label: l.t("Sort purchases", "Sortera köp") }
+                            NavItem { to: Route::Upload {}, icon: "plus", label: l.t("Add purchases", "Lägg till köp") }
+                            NavItem { to: Route::Transactions {}, icon: "list", label: l.t("History", "Historik") }
                         }
-                        ui::NavGroup { label: l.t("Money", "Pengar"),
-                            NavItem { to: Route::Upload {}, icon: "upload", label: l.t("Upload", "Importera") }
-                            NavItem { to: Route::Classify {}, icon: "tag", label: l.t("Classify", "Kategorisera") }
-                            NavItem { to: Route::Transactions {}, icon: "list", label: l.t("Transactions", "Transaktioner") }
-                            NavItem { to: Route::Projects {}, icon: "folder", label: l.t("Projects", "Projekt") }
-                        }
-                        ui::NavGroup { label: l.t("Settings", "Inställningar"),
+                        ui::NavGroup { label: l.t("More", "Mer"),
+                            NavItem { to: Route::Analytics {}, icon: "chart", label: l.t("Trends", "Trender") }
+                            NavItem { to: Route::Projects {}, icon: "folder", label: l.t("Trips & projects", "Resor & projekt") }
                             NavItem { to: Route::HouseholdSettings {}, icon: "house", label: l.t("Household", "Hushåll") }
                         }
                     }

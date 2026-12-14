@@ -16,7 +16,7 @@ pub fn TransactionList(
     let l = use_lang();
     if transactions.is_empty() {
         return rsx! {
-            p { class: "tx-empty", {l.t("No transactions.", "Inga transaktioner.")} }
+            p { class: "tx-empty", {l.t("Nothing here yet.", "Inget här än.")} }
         };
     }
 

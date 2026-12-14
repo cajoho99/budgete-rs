@@ -1,5 +1,6 @@
 pub mod analytics;
 pub mod budget_period;
+pub mod budgets;
 pub mod categories;
 pub mod dashboard;
 pub mod groups;

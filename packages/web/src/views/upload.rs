@@ -48,7 +48,7 @@ pub fn Upload() -> Element {
         if let Some(content) = pending_content() {
             preview.set(None);
             loading.set(true);
-            loading_msg.set(l.t("Analysing…", "Analyserar…"));
+            loading_msg.set(l.t("Reading the file…", "Läser filen…"));
             match preview_csv(new_source, content).await {
                 Ok(p) => preview.set(Some(p)),
                 Err(e) => {
@@ -106,7 +106,7 @@ pub fn Upload() -> Element {
         // for the wrong source, switching source can re-analyse the same file.
         pending_content.set(Some(content.clone()));
         loading.set(true);
-        loading_msg.set(l.t("Analysing…", "Analyserar…"));
+        loading_msg.set(l.t("Reading the file…", "Läser filen…"));
         match preview_csv(source(), content).await {
             Ok(p) => preview.set(Some(p)),
             Err(e) => error.set(Some(e.to_string())),
@@ -124,7 +124,7 @@ pub fn Upload() -> Element {
         preview.set(None);
         manual_result.set(None);
         loading.set(true);
-        loading_msg.set(l.t("Importing…", "Importerar…"));
+        loading_msg.set(l.t("Adding…", "Lägger till…"));
         match import_csv(source(), content).await {
             Ok(r) => result.set(Some(r)),
             Err(e) => error.set(Some(e.to_string())),
@@ -165,11 +165,11 @@ pub fn Upload() -> Element {
         div {
             class: "view view--upload",
             PageHeader {
-                eyebrow: l.t("Import", "Import"),
-                title: l.t("Upload transactions", "Importera transaktioner"),
+                eyebrow: l.t("Add", "Lägg till"),
+                title: l.t("Add purchases", "Lägg till köp"),
                 subtitle: l.t(
-                    "Bring in a bank export, or add transactions by hand. Everything lands in the classify queue.",
-                    "Läs in en export från banken eller lägg till transaktioner för hand. Allt hamnar i kön för kategorisering.",
+                    "Bring in a file from your bank, or type purchases in by hand. Afterwards you sort them under Sort purchases.",
+                    "Läs in en fil från banken, eller skriv in köp för hand. Sedan sorterar ni dem under Sortera köp.",
                 ),
             }
 
@@ -208,13 +208,13 @@ pub fn Upload() -> Element {
                 p { class: "field-hint",
                     if preview().is_some() {
                         {l.t(
-                            "File ready — review the preview below and click Import.",
-                            "Filen är redo — granska förhandsvisningen nedan och klicka på Importera.",
+                            "The file is ready — check the list below and press Add.",
+                            "Filen är redo — kolla listan nedan och tryck på Lägg till.",
                         )}
                     } else {
                         {l.t(
-                            "Select a CSV file to preview what will be imported.",
-                            "Välj en CSV-fil för att se vad som kommer att importeras.",
+                            "Choose the file you downloaded from your bank (CSV) to see what will be added.",
+                            "Välj filen ni laddade ner från banken (CSV) för att se vad som läggs till.",
                         )}
                     }
                 }
@@ -231,10 +231,10 @@ pub fn Upload() -> Element {
                 if let Some(p) = preview() {
                     div {
                         class: "upload-preview",
-                        p { class: "upload-preview__title", {l.t("Ready to import", "Redo att importera")} }
+                        p { class: "upload-preview__title", {l.t("Ready to add", "Redo att lägga till")} }
                         ul {
                             class: "upload-preview__list",
-                            li { {l.s(format!("{} new transactions", p.imported), format!("{} nya transaktioner", p.imported))} }
+                            li { {l.s(format!("{} new purchases", p.imported), format!("{} nya köp", p.imported))} }
                             li {
                                 {l.s(
                                     format!("{} duplicates (already in database)", p.skipped),
@@ -252,10 +252,10 @@ pub fn Upload() -> Element {
                 if let Some(r) = result() {
                     div {
                         class: "upload-result",
-                        p { class: "upload-result__title", {l.t("Import complete", "Importen är klar")} }
+                        p { class: "upload-result__title", {l.t("All done!", "Klart!")} }
                         ul {
                             class: "upload-result__list",
-                            li { {l.s(format!("{} transactions imported", r.imported), format!("{} transaktioner importerade", r.imported))} }
+                            li { {l.s(format!("{} purchases added", r.imported), format!("{} köp tillagda", r.imported))} }
                             li { {l.s(format!("{} duplicates skipped", r.skipped), format!("{} dubbletter hoppades över", r.skipped))} }
                             li { {pending_line(l, r.pending)} }
                         }
@@ -268,7 +268,7 @@ pub fn Upload() -> Element {
                         disabled: loading() || pending_content().is_none(),
                         onclick: on_upload,
                         Icon { name: "upload" }
-                        {l.t("Import", "Importera")}
+                        {l.t("Add", "Lägg till")}
                     }
                 }
             }
@@ -354,10 +354,10 @@ impl ManualResult {
     fn render(self, l: Lang) -> Element {
         match self {
             ManualResult::Single => rsx! {
-                li { {l.t("1 transaction added", "1 transaktion tillagd")} }
+                li { {l.t("1 purchase added", "1 köp tillagt")} }
             },
             ManualResult::Bulk(r) => rsx! {
-                li { {l.s(format!("{} transactions added", r.imported), format!("{} transaktioner tillagda", r.imported))} }
+                li { {l.s(format!("{} purchases added", r.imported), format!("{} köp tillagda", r.imported))} }
                 li { {l.s(format!("{} duplicates skipped", r.skipped), format!("{} dubbletter hoppades över", r.skipped))} }
                 li { {pending_line(l, r.pending)} }
             },

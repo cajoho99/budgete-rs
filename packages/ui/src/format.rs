@@ -29,6 +29,13 @@ pub fn fmt_amount(d: Decimal) -> String {
     }
 }
 
+/// Friendly rounded amount in kronor without a sign, e.g. `"12 346 kr"`.
+/// Used where the sign is carried by the words ("left", "over").
+pub fn fmt_kr(d: Decimal) -> String {
+    let n = d.round().to_i64().unwrap_or(0);
+    format!("{} kr", thousands(&n.unsigned_abs().to_string()))
+}
+
 /// Format a transaction amount with two decimal places, Swedish thousands
 /// separators on the integer part, and the transaction's own currency code.
 ///
@@ -126,6 +133,12 @@ mod tests {
     #[test]
     fn fmt_amount_negative_with_thousands() {
         assert_eq!(fmt_amount(dec("-1234.00")), format!("-1{NBSP}234 SEK"));
+    }
+
+    #[test]
+    fn fmt_kr_drops_sign() {
+        assert_eq!(fmt_kr(dec("-1234.4")), format!("1{NBSP}234 kr"));
+        assert_eq!(fmt_kr(dec("0")), "0 kr");
     }
 
     #[test]

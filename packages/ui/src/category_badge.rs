@@ -30,6 +30,6 @@ pub fn CategoryBadge(category: Category) -> Element {
 pub fn UnprocessedBadge() -> Element {
     let l = use_lang();
     rsx! {
-        span { class: "badge badge--unprocessed", {l.t("Unprocessed", "Okategoriserad")} }
+        span { class: "badge badge--unprocessed", {l.t("Not sorted", "Ej sorterad")} }
     }
 }

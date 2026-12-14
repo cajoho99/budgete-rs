@@ -134,11 +134,8 @@ pub fn BulkTransactionForm(
 
         if reqs.is_empty() {
             error.set(Some(
-                l.t(
-                    "Add at least one transaction",
-                    "Lägg till minst en transaktion",
-                )
-                .to_string(),
+                l.t("Add at least one purchase", "Lägg till minst ett köp")
+                    .to_string(),
             ));
             return;
         }
@@ -235,7 +232,7 @@ pub fn BulkTransactionForm(
                     class: "btn-primary",
                     disabled: loading,
                     onclick: submit,
-                    {l.t("Add transactions", "Lägg till transaktioner")}
+                    {l.t("Add purchases", "Lägg till köp")}
                 }
             }
         }

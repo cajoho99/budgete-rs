@@ -34,10 +34,7 @@ pub fn BulkTransactionPaste(
         let raw = text();
         if raw.trim().is_empty() {
             return Err(l
-                .t(
-                    "Paste some transactions first",
-                    "Klistra in transaktioner först",
-                )
+                .t("Paste some purchases first", "Klistra in köp först")
                 .to_string());
         }
 
@@ -48,10 +45,7 @@ pub fn BulkTransactionPaste(
             .collect();
         if lines.is_empty() {
             return Err(l
-                .t(
-                    "Paste some transactions first",
-                    "Klistra in transaktioner först",
-                )
+                .t("Paste some purchases first", "Klistra in köp först")
                 .to_string());
         }
 
@@ -93,11 +87,8 @@ pub fn BulkTransactionPaste(
             Ok(reqs) => {
                 if reqs.is_empty() {
                     error.set(Some(
-                        l.t(
-                            "No transactions to add",
-                            "Inga transaktioner att lägga till",
-                        )
-                        .to_string(),
+                        l.t("No purchases to add", "Inga köp att lägga till")
+                            .to_string(),
                     ));
                     return;
                 }
@@ -217,7 +208,7 @@ pub fn BulkTransactionPaste(
                     class: "btn-primary",
                     disabled: loading,
                     onclick: submit,
-                    {l.t("Add transactions", "Lägg till transaktioner")}
+                    {l.t("Add purchases", "Lägg till köp")}
                 }
             }
         }

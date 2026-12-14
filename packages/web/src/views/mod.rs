@@ -1,6 +1,6 @@
 mod analytics;
+mod budget;
 mod classify;
-mod dashboard;
 mod helpers;
 mod household_settings;
 mod household_setup;
@@ -10,8 +10,8 @@ mod transactions;
 mod upload;
 
 pub use analytics::Analytics;
+pub use budget::Budget;
 pub use classify::Classify;
-pub use dashboard::Dashboard;
 pub use household_settings::HouseholdSettings;
 pub use household_setup::HouseholdSetup;
 pub use login::Login;

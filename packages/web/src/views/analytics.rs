@@ -189,7 +189,7 @@ pub fn Analytics() -> Element {
             class: "view",
             PageHeader {
                 eyebrow: capitalize(&range_label),
-                title: l.t("Analytics", "Analys"),
+                title: l.t("Trends", "Trender"),
                 subtitle: l.t(
                     "Spending and income over time, by category and project.",
                     "Utgifter och inkomster över tid, per kategori och projekt.",
@@ -207,7 +207,7 @@ pub fn Analytics() -> Element {
                     button {
                         class: pill_class(FilterMode::Custom),
                         onclick: move |_| filter_mode.set(FilterMode::Custom),
-                        {l.t("Custom range", "Eget intervall")}
+                        {l.t("Pick dates", "Välj datum")}
                     }
                     button {
                         class: pill_class(FilterMode::Salary),
@@ -478,7 +478,7 @@ pub fn Analytics() -> Element {
             // --- Summary cards ---
             div { class: "grid-3 analytics-summary",
                 StatCard {
-                    label: l.t("Expenses", "Utgifter").to_string(),
+                    label: l.t("Money out", "Pengar ut").to_string(),
                     value: fmt_amount(total_expenses),
                     sub_label: None,
                     value_color: "var(--expense)".to_string(),
@@ -486,7 +486,7 @@ pub fn Analytics() -> Element {
                     tone: Tone::Pink,
                 }
                 StatCard {
-                    label: l.t("Income", "Inkomster").to_string(),
+                    label: l.t("Money in", "Pengar in").to_string(),
                     value: fmt_amount(total_income),
                     sub_label: None,
                     value_color: "var(--income)".to_string(),
@@ -494,7 +494,7 @@ pub fn Analytics() -> Element {
                     tone: Tone::Green,
                 }
                 StatCard {
-                    label: l.t("Net", "Netto").to_string(),
+                    label: l.t("Left over", "Kvar").to_string(),
                     value: fmt_amount(net),
                     sub_label: None,
                     value_color: net_color,
@@ -511,7 +511,7 @@ pub fn Analytics() -> Element {
                 Some(Err(e)) => rsx! { p { class: "text-error", "{l.t(\"Error\", \"Fel\")}: {e}" } },
                 Some(Ok(rows)) if rows.is_empty() => rsx! {
                     p { class: "empty-state analytics-empty",
-                        {l.t("No data for the selected range.", "Ingen data för valt intervall.")}
+                        {l.t("Nothing to show for this period.", "Inget att visa för den här perioden.")}
                     }
                 },
                 Some(Ok(rows)) if rows.len() == 1 || matches!(filter_mode(), FilterMode::Salary) => rsx! {},
@@ -525,9 +525,9 @@ pub fn Analytics() -> Element {
                             div {
                                 class: "time-table__header",
                                 span { {l.t("Period", "Period")} }
-                                span { class: "time-table__header-r", {l.t("Expenses", "Utgifter")} }
-                                span { class: "time-table__header-r", {l.t("Income", "Inkomster")} }
-                                span { class: "time-table__header-r", {l.t("Net", "Netto")} }
+                                span { class: "time-table__header-r", {l.t("Money out", "Pengar ut")} }
+                                span { class: "time-table__header-r", {l.t("Money in", "Pengar in")} }
+                                span { class: "time-table__header-r", {l.t("Left over", "Kvar")} }
                             }
                             for row in rows.iter() {
                                 {
@@ -566,7 +566,7 @@ pub fn Analytics() -> Element {
                 Some(Err(e)) => rsx! { p { class: "text-error", "{l.t(\"Error\", \"Fel\")}: {e}" } },
                 Some(Ok(cats)) if cats.is_empty() => rsx! {
                     p { class: "empty-state",
-                        {l.t("No categorised transactions in this range.", "Inga kategoriserade transaktioner i det här intervallet.")}
+                        {l.t("No sorted purchases in this period.", "Inga sorterade köp under den här perioden.")}
                     }
                 },
                 Some(Ok(cats)) => {
@@ -586,9 +586,9 @@ pub fn Analytics() -> Element {
                                 span { class: "cat-bars__head-spacer" }
                                 // Empty cell matching the per-row percentage column.
                                 span { class: "cat-bar__pct" }
-                                span { class: "cat-bar__debit", {l.t("Spent", "Utgift")} }
-                                span { class: "cat-bar__credit", {l.t("Received", "Inkomst")} }
-                                span { class: "cat-bar__net", {l.t("Net", "Netto")} }
+                                span { class: "cat-bar__debit", {l.t("Out", "Ut")} }
+                                span { class: "cat-bar__credit", {l.t("In", "In")} }
+                                span { class: "cat-bar__net", {l.t("Left over", "Kvar")} }
                             }
                             for group in cat_groups.iter() {
                                 {
@@ -732,7 +732,7 @@ pub fn Analytics() -> Element {
 
             // --- Transaction drill-down ---
             Panel {
-                title: l.t("Transactions", "Transaktioner"),
+                title: l.t("History", "Historik"),
                 icon: "list",
                 tone: Tone::Lilac,
                 class: "analytics-tx-panel",
@@ -759,8 +759,8 @@ pub fn Analytics() -> Element {
                 } else {
                     p { class: "empty-state",
                         {l.t(
-                            "Every transaction in the selected range, excluding ignored categories.",
-                            "Alla transaktioner i valt intervall, utom ignorerade kategorier.",
+                            "Every purchase and payment in this period (except categories that don't count).",
+                            "Alla köp och inbetalningar under perioden (utom kategorier som inte räknas).",
                         )}
                     }
                 }

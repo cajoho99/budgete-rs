@@ -133,7 +133,7 @@ pub fn ManualTransactionForm(
                     value: state().date,
                     oninput: move |e| { state.write().date = e.value(); },
                 }
-                p { class: "field-hint", {l.t("Leave blank to create a pending transaction.", "Lämna tomt för att skapa en väntande transaktion.")} }
+                p { class: "field-hint", {l.t("Leave empty if the purchase hasn't gone through yet.", "Lämna tomt om köpet inte har dragits än.")} }
             }
             div {
                 class: "form-field",
@@ -196,7 +196,7 @@ pub fn ManualTransactionForm(
                 disabled: loading,
                 onclick: submit,
                 Icon { name: "plus" }
-                {l.t("Add transaction", "Lägg till transaktion")}
+                {l.t("Add purchase", "Lägg till köp")}
             }
         }
     }

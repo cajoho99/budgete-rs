@@ -39,6 +39,7 @@ pub mod server_fns;
 pub use models::*;
 pub use server_fns::analytics::*;
 pub use server_fns::budget_period::*;
+pub use server_fns::budgets::*;
 pub use server_fns::categories::*;
 pub use server_fns::dashboard::*;
 pub use server_fns::groups::*;

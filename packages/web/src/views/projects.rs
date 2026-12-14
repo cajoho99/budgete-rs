@@ -117,10 +117,10 @@ pub fn Projects() -> Element {
             class: "view",
             PageHeader {
                 eyebrow: l.t("Groups", "Grupper"),
-                title: l.t("Projects", "Projekt"),
+                title: l.t("Trips & projects", "Resor & projekt"),
                 subtitle: l.t(
-                    "Collect the transactions behind a trip, a renovation or an event.",
-                    "Samla transaktionerna bakom en resa, en renovering eller ett evenemang.",
+                    "Gather everything you spent on a trip, a renovation or a party, and see what it cost.",
+                    "Samla allt ni lagt på en resa, en renovering eller ett kalas, och se vad det kostade.",
                 ),
             }
 
@@ -238,8 +238,8 @@ pub fn Projects() -> Element {
                                 Tile { icon: "folder", tone: Tone::Pink }
                                 p {
                                     {l.t(
-                                        "Select a project to manage its transactions.",
-                                        "Välj ett projekt för att hantera dess transaktioner.",
+                                        "Pick a trip or project to see what it cost.",
+                                        "Välj en resa eller ett projekt för att se vad det kostade.",
                                     )}
                                 }
                             }
@@ -255,14 +255,14 @@ pub fn Projects() -> Element {
                             }
                             div { class: "project-stats",
                                 StatCard {
-                                    label: l.t("Transactions", "Transaktioner").to_string(),
+                                    label: l.t("History", "Historik").to_string(),
                                     value: tx_count.to_string(),
                                     sub_label: None,
                                     icon: "list",
                                     tone: Tone::Ice,
                                 }
                                 StatCard {
-                                    label: l.t("Spent", "Utgifter").to_string(),
+                                    label: l.t("Money out", "Pengar ut").to_string(),
                                     value: if total_expense > Decimal::ZERO {
                                         format!("−{}", fmt_amount(total_expense))
                                     } else {
@@ -274,7 +274,7 @@ pub fn Projects() -> Element {
                                     tone: Tone::Pink,
                                 }
                                 StatCard {
-                                    label: l.t("Received", "Inkomster").to_string(),
+                                    label: l.t("Money in", "Pengar in").to_string(),
                                     value: if total_income > Decimal::ZERO {
                                         format!("+{}", fmt_amount(total_income))
                                     } else {
@@ -300,8 +300,8 @@ pub fn Projects() -> Element {
                                     Some(Ok(_)) if project_txs.is_empty() => rsx! {
                                         p { class: "empty-state",
                                             {l.t(
-                                                "No transactions yet — add some below.",
-                                                "Inga transaktioner än — lägg till några nedan.",
+                                                "Nothing here yet — add purchases below.",
+                                                "Inget här än — lägg till köp nedan.",
                                             )}
                                         }
                                     },
@@ -330,7 +330,7 @@ pub fn Projects() -> Element {
 
                             // Add transactions panel
                             Panel {
-                                title: l.t("Add transactions", "Lägg till transaktioner"),
+                                title: l.t("Add purchases", "Lägg till köp"),
                                 icon: "plus",
                                 tone: Tone::Green,
                                 actions: rsx! {
@@ -357,20 +357,20 @@ pub fn Projects() -> Element {
                                             "Search by description or date…",
                                             "Sök på beskrivning eller datum…",
                                         ),
-                                        "aria-label": l.t("Search transactions", "Sök transaktioner"),
+                                        "aria-label": l.t("Search purchases", "Sök bland köp"),
                                         class: "input-std project-search",
                                     }
                                     if filtered_available.is_empty() {
                                         p { class: "empty-state",
                                             if available_txs.is_empty() {
                                                 {l.t(
-                                                    "All transactions are already in this project.",
-                                                    "Alla transaktioner finns redan i projektet.",
+                                                    "Every purchase is already in here.",
+                                                    "Alla köp finns redan här.",
                                                 )}
                                             } else {
                                                 {l.t(
-                                                    "No transactions match your search.",
-                                                    "Inga transaktioner matchar sökningen.",
+                                                    "No purchases match your search.",
+                                                    "Inga köp matchar sökningen.",
                                                 )}
                                             }
                                         }
@@ -397,8 +397,8 @@ pub fn Projects() -> Element {
                                 } else {
                                     p { class: "empty-state",
                                         {l.t(
-                                            "Show the list to pick transactions to add.",
-                                            "Visa listan för att välja transaktioner att lägga till.",
+                                            "Open the list to pick purchases to add.",
+                                            "Öppna listan för att välja köp att lägga till.",
                                         )}
                                     }
                                 }

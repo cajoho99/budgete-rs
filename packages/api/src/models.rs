@@ -216,3 +216,44 @@ pub struct BudgetPeriodConfig {
     pub anchor: NaiveDate,
     pub respect_red_days: bool,
 }
+
+// ---------------------------------------------------------------------------
+// Budgets
+// ---------------------------------------------------------------------------
+
+/// One top-level category's budget "envelope" for the current period.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Envelope {
+    pub category_id: Uuid,
+    pub name: String,
+    pub color: String,
+    /// The standing budget for this category, if one is set.
+    pub budget: Option<Decimal>,
+    /// Net spending this period (purchases minus refunds), never negative.
+    pub spent: Decimal,
+    /// A suggested budget: average spending over recent periods, rounded up.
+    pub suggested: Decimal,
+}
+
+/// Everything the Budget page needs for the current period.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BudgetOverview {
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    /// Today's date on the server, so the client never disagrees on "days left".
+    pub today: NaiveDate,
+    /// Top-level spending categories, budgeted ones first.
+    pub envelopes: Vec<Envelope>,
+    /// Money that came in this period.
+    pub income: Decimal,
+    /// Purchases this period that have no category yet.
+    pub unsorted_count: i64,
+    pub unsorted_spent: Decimal,
+}
+
+/// A budget amount to store for one top-level category (zero clears it).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BudgetAmount {
+    pub category_id: Uuid,
+    pub amount: Decimal,
+}
