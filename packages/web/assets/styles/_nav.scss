@@ -21,7 +21,7 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  padding: 24px 13px 15px;
+  padding: max(24px, calc(env(safe-area-inset-top) + 12px)) 13px 15px;
   background: var(--sidebar-bg);
   color: var(--sidebar-ink);
 
@@ -157,7 +157,8 @@
     position: sticky;
     z-index: 50;
     height: auto;
-    padding: 10px 14px;
+    padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 10px
+      max(14px, env(safe-area-inset-left));
 
     &__top {
       margin: 0;

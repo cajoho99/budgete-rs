@@ -129,11 +129,17 @@ fn App() -> Element {
 
     rsx! {
         document::Title { "Budgets" }
-        document::Meta { name: "viewport", content: "width=device-width, initial-scale=1" }
+        document::Meta { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" }
         document::Link { rel: "icon", r#type: "image/svg+xml", href: FAVICON_SVG }
         document::Link { rel: "icon", r#type: "image/x-icon", sizes: "16x16 32x32 48x48", href: FAVICON }
         document::Link { rel: "apple-touch-icon", sizes: "180x180", href: APPLE_TOUCH_ICON }
         document::Meta { name: "theme-color", content: "#3b4731" }
+        // Installable web app (Add to Home Screen on iOS, install on Android/desktop).
+        document::Link { rel: "manifest", href: "/manifest.webmanifest" }
+        document::Meta { name: "apple-mobile-web-app-capable", content: "yes" }
+        document::Meta { name: "mobile-web-app-capable", content: "yes" }
+        document::Meta { name: "apple-mobile-web-app-title", content: "Budget" }
+        document::Meta { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" }
         document::Link { rel: "stylesheet", href: MAIN_CSS }
         document::Script { {THEME_INIT_SCRIPT} }
         Router::<Route> {}

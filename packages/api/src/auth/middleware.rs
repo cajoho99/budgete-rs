@@ -13,6 +13,8 @@ use super::session::session_token_from_headers;
 /// - `/assets/*` — static CSS / JS / images from the asset pipeline
 /// - `/_dioxus/*` — Dioxus hot-reload and client bundle
 /// - `/wasm/*`   — compiled Wasm + JS bundle served by dx
+/// - PWA files from `public/` (`/manifest.webmanifest`, `/icon-*.png`) —
+///   browsers fetch the manifest without cookies
 ///
 /// Authenticated users without a household are redirected to `/household/setup`.
 /// When `LOCAL_MODE=true`, all requests pass through unconditionally.
@@ -27,7 +29,8 @@ pub async fn require_auth(request: Request, next: Next) -> Response {
         || path.starts_with("/assets/")
         || path.starts_with("/_dioxus/")
         || path.starts_with("/wasm/")
-        || path == "/login";
+        || path == "/login"
+        || is_pwa_file(&path);
 
     if is_public {
         return next.run(request).await;
@@ -68,10 +71,30 @@ async fn get_session_state(
     Ok(row)
 }
 
+/// Web-app manifest and home-screen icons served from `packages/web/public/`.
+fn is_pwa_file(path: &str) -> bool {
+    path == "/manifest.webmanifest"
+        || (path.starts_with("/icon-") && path.ends_with(".png") && !path[1..].contains('/'))
+}
+
 fn redirect(location: &'static str) -> Response {
     axum::response::Response::builder()
         .status(StatusCode::FOUND)
         .header(header::LOCATION, location)
         .body(axum::body::Body::empty())
         .unwrap()
+}
+
+#[cfg(test)]
+mod pwa_tests {
+    use super::is_pwa_file;
+
+    #[test]
+    fn pwa_files_are_public() {
+        assert!(is_pwa_file("/manifest.webmanifest"));
+        assert!(is_pwa_file("/icon-192.png"));
+        assert!(is_pwa_file("/icon-maskable-512.png"));
+        assert!(!is_pwa_file("/icon-192.png/../transactions"));
+        assert!(!is_pwa_file("/transactions"));
+    }
 }
