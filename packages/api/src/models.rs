@@ -221,17 +221,63 @@ pub struct BudgetPeriodConfig {
 // Budgets
 // ---------------------------------------------------------------------------
 
-/// One top-level category's budget "envelope" for the current period.
+/// The section of the budget a top-level category belongs to, like the
+/// blocks of a household budget sheet.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum BudgetKind {
+    /// Money coming in (salary, benefits).
+    Income,
+    /// The same every month (rent, insurance, subscriptions).
+    Fixed,
+    /// Changes from month to month (food, fun, clothes).
+    Variable,
+    /// Money put aside (savings account, funds, pension).
+    Savings,
+}
+
+impl BudgetKind {
+    pub const ALL: [BudgetKind; 4] = [
+        BudgetKind::Income,
+        BudgetKind::Fixed,
+        BudgetKind::Variable,
+        BudgetKind::Savings,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BudgetKind::Income => "income",
+            BudgetKind::Fixed => "fixed",
+            BudgetKind::Variable => "variable",
+            BudgetKind::Savings => "savings",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        BudgetKind::ALL.into_iter().find(|k| k.as_str() == s)
+    }
+
+    /// Whether this section is money going out to be spent (fixed or variable).
+    pub fn is_spending(self) -> bool {
+        matches!(self, BudgetKind::Fixed | BudgetKind::Variable)
+    }
+}
+
+/// One top-level category's line in the budget for the current period.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Envelope {
     pub category_id: Uuid,
     pub name: String,
     pub color: String,
+    /// The budget section; inferred from history when not chosen yet.
+    pub kind: BudgetKind,
+    /// Whether `kind` was chosen by the household (false = inferred).
+    pub kind_chosen: bool,
     /// The standing budget for this category, if one is set.
     pub budget: Option<Decimal>,
-    /// Net spending this period (purchases minus refunds), never negative.
+    /// The actual outcome this period ("utfall"), never negative: money
+    /// received for income, net money out (purchases minus refunds) otherwise.
     pub spent: Decimal,
-    /// A suggested budget: average spending over recent periods, rounded up.
+    /// A suggested budget: the average outcome over recent periods, rounded up.
     pub suggested: Decimal,
 }
 
@@ -251,9 +297,11 @@ pub struct BudgetOverview {
     pub unsorted_spent: Decimal,
 }
 
-/// A budget amount to store for one top-level category (zero clears it).
+/// A budget amount and section to store for one top-level category
+/// (an amount of zero clears the budget but keeps the section).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct BudgetAmount {
     pub category_id: Uuid,
     pub amount: Decimal,
+    pub kind: BudgetKind,
 }

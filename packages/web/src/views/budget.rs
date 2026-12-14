@@ -5,14 +5,12 @@
 use std::collections::HashMap;
 use std::str::FromStr;
 
-use api::models::{BudgetAmount, BudgetOverview, Category, Envelope};
+use api::models::{BudgetAmount, BudgetKind, BudgetOverview, Category, Envelope};
 use api::{get_budget_overview, list_categories, set_budgets};
 use chrono::{Datelike, NaiveDate};
 use dioxus::prelude::*;
 use rust_decimal::Decimal;
-use ui::budget::{
-    budget_mood, envelope_status, per_day, period_days, used_fraction, EnvelopeStatus,
-};
+use ui::budget::{budget_mood, per_day, period_days, used_fraction};
 use ui::{fmt_kr, use_lang, Icon, Lang, Mood, MoonMood, PageHeader, Panel, Tile, Tone};
 use uuid::Uuid;
 
@@ -91,7 +89,8 @@ fn BudgetContent(
                 if overview.unsorted_count > 0 {
                     UnsortedNudge { count: overview.unsorted_count }
                 }
-                Envelopes { envelopes: overview.envelopes.clone(), on_add: move |_| editing.set(true) }
+                BudgetOverviewPanel { envelopes: overview.envelopes.clone() }
+                BudgetSheet { envelopes: overview.envelopes.clone(), on_edit: move |_| editing.set(true) }
             }
         }
     }
@@ -107,7 +106,10 @@ fn BudgetHero(overview: BudgetOverview) -> Element {
     let budgeted: Vec<&Envelope> = overview
         .envelopes
         .iter()
-        .filter(|e| e.budget.is_some())
+        // "Left to spend" follows everyday (variable) costs: fixed costs are
+        // known in advance and usually paid all at once, which would make the
+        // pace (and the moon) look worse than it is.
+        .filter(|e| e.budget.is_some() && e.kind == BudgetKind::Variable)
         .collect();
     let total: Decimal = budgeted.iter().filter_map(|e| e.budget).sum();
     let spent: Decimal = budgeted.iter().map(|e| e.spent).sum();
@@ -165,6 +167,9 @@ fn BudgetHero(overview: BudgetOverview) -> Element {
                     }
                 }
                 p { class: "budget-hero__amount", "{fmt_kr(left)}" }
+                p { class: "budget-hero__scope",
+                    {l.t("for everyday costs this month", "på rörliga kostnader den här månaden")}
+                }
                 p { class: "budget-hero__mood", "{mood_text}" }
 
                 div {
@@ -242,54 +247,222 @@ fn UnsortedNudge(count: i64) -> Element {
 }
 
 // ---------------------------------------------------------------------------
-// Envelopes
+// Budget sections (like the blocks of a household budget sheet)
+// ---------------------------------------------------------------------------
+
+/// Section order on the page, matching a classic budget sheet.
+const KINDS: [BudgetKind; 4] = BudgetKind::ALL;
+
+fn kind_label(l: Lang, kind: BudgetKind) -> &'static str {
+    match kind {
+        BudgetKind::Income => l.t("Money in", "Inkomster"),
+        BudgetKind::Fixed => l.t("Fixed costs", "Fasta kostnader"),
+        BudgetKind::Variable => l.t("Everyday costs", "Rörliga kostnader"),
+        BudgetKind::Savings => l.t("Savings", "Sparande"),
+    }
+}
+
+fn kind_hint(l: Lang, kind: BudgetKind) -> &'static str {
+    match kind {
+        BudgetKind::Income => l.t(
+            "Salary and other money coming in.",
+            "Lön och andra pengar som kommer in.",
+        ),
+        BudgetKind::Fixed => l.t(
+            "The same every month, like rent and insurance.",
+            "Samma varje månad, som hyra och försäkringar.",
+        ),
+        BudgetKind::Variable => l.t(
+            "Changes from month to month, like food and fun.",
+            "Ändras från månad till månad, som mat och nöjen.",
+        ),
+        BudgetKind::Savings => l.t("Money you put aside.", "Pengar ni lägger undan."),
+    }
+}
+
+fn kind_class(kind: BudgetKind) -> &'static str {
+    match kind {
+        BudgetKind::Income => "kind-income",
+        BudgetKind::Fixed => "kind-fixed",
+        BudgetKind::Variable => "kind-variable",
+        BudgetKind::Savings => "kind-savings",
+    }
+}
+
+/// Chart colours per section (validated for CVD separation in light and dark).
+const CHART_FIXED: &str = "#c98a2e";
+const CHART_VARIABLE: &str = "#c2577f";
+const CHART_SAVINGS: &str = "#2f84c4";
+const CHART_LEFT: &str = "#6f9b4a";
+
+/// (planned, actual) totals for one section.
+fn section_totals(envelopes: &[Envelope], kind: BudgetKind) -> (Decimal, Decimal) {
+    envelopes
+        .iter()
+        .filter(|e| e.kind == kind)
+        .fold((Decimal::ZERO, Decimal::ZERO), |(b, a), e| {
+            (b + e.budget.unwrap_or_default(), a + e.spent)
+        })
+}
+
+/// "Skillnad": positive is good. Costs: budget − actual. Income: actual − budget.
+fn difference(kind: BudgetKind, budget: Decimal, actual: Decimal) -> Decimal {
+    if kind == BudgetKind::Income {
+        actual - budget
+    } else {
+        budget - actual
+    }
+}
+
+/// Signed kronor with a real minus sign: "+1 200 kr", "−300 kr", "0 kr".
+fn fmt_signed_kr(d: Decimal) -> String {
+    let rounded = d.round();
+    if rounded > Decimal::ZERO {
+        format!("+{}", fmt_kr(rounded))
+    } else if rounded < Decimal::ZERO {
+        format!("\u{2212}{}", fmt_kr(rounded))
+    } else {
+        fmt_kr(Decimal::ZERO)
+    }
+}
+
+/// Share of `whole` in whole percent (0 when the whole is zero).
+fn percent(part: Decimal, whole: Decimal) -> f64 {
+    if whole <= Decimal::ZERO {
+        return 0.0;
+    }
+    (part / whole * Decimal::ONE_HUNDRED)
+        .round_dp(1)
+        .to_string()
+        .parse()
+        .unwrap_or(0.0)
+}
+
+// ---------------------------------------------------------------------------
+// Overview: totals per section + how the income is split
 // ---------------------------------------------------------------------------
 
 #[component]
-fn Envelopes(envelopes: Vec<Envelope>, on_add: EventHandler<()>) -> Element {
+fn BudgetOverviewPanel(envelopes: Vec<Envelope>) -> Element {
     let l = use_lang();
-    let budgeted: Vec<Envelope> = envelopes
+    let totals: Vec<(BudgetKind, Decimal, Decimal)> = KINDS
         .iter()
-        .filter(|e| e.budget.is_some())
-        .cloned()
+        .map(|k| {
+            let (b, a) = section_totals(&envelopes, *k);
+            (*k, b, a)
+        })
         .collect();
-    let other: Vec<Envelope> = envelopes
-        .iter()
-        .filter(|e| e.budget.is_none() && e.spent > Decimal::ZERO)
-        .cloned()
-        .collect();
+    let get = |k: BudgetKind| {
+        totals
+            .iter()
+            .find(|(kind, _, _)| *kind == k)
+            .map(|(_, b, a)| (*b, *a))
+            .unwrap_or_default()
+    };
+    let (inc_b, inc_a) = get(BudgetKind::Income);
+    let (fix_b, fix_a) = get(BudgetKind::Fixed);
+    let (var_b, var_a) = get(BudgetKind::Variable);
+    let (sav_b, sav_a) = get(BudgetKind::Savings);
+    let left_b = inc_b - fix_b - var_b - sav_b;
+    let left_a = inc_a - fix_a - var_a - sav_a;
+
+    let split = |income: Decimal, fixed: Decimal, variable: Decimal, savings: Decimal| {
+        let left = (income - fixed - variable - savings).max(Decimal::ZERO);
+        let whole = income.max(fixed + variable + savings);
+        let parts = vec![
+            SplitPart::new(
+                kind_label(l, BudgetKind::Fixed),
+                fixed,
+                whole,
+                CHART_FIXED,
+                false,
+            ),
+            SplitPart::new(
+                kind_label(l, BudgetKind::Variable),
+                variable,
+                whole,
+                CHART_VARIABLE,
+                true,
+            ),
+            SplitPart::new(
+                kind_label(l, BudgetKind::Savings),
+                savings,
+                whole,
+                CHART_SAVINGS,
+                true,
+            ),
+            SplitPart::new(l.t("Left over", "Kvar"), left, whole, CHART_LEFT, false),
+        ];
+        parts
+    };
+    let planned_parts = split(inc_b, fix_b, var_b, sav_b);
+    let actual_parts = split(inc_a, fix_a, var_a, sav_a);
 
     rsx! {
-        h2 { class: "budget-section-title", {l.t("Where the money goes", "Vart pengarna går")} }
-        div { class: "envelopes",
-            for e in budgeted {
-                EnvelopeCard { key: "{e.category_id}", envelope: e }
-            }
-        }
-
-        if !other.is_empty() {
-            Panel {
-                title: l.t("Not in the budget yet", "Inte med i budgeten än"),
-                icon: "plus",
-                tone: Tone::Lilac,
-                class: "budget-other",
-                actions: rsx! {
-                    button { class: "btn-ghost btn-ghost--sm", onclick: move |_| on_add.call(()),
-                        {l.t("Add to budget", "Lägg till i budgeten")}
+        Panel {
+            title: l.t("Overview", "Översikt"),
+            icon: "pie",
+            tone: Tone::Butter,
+            class: "budget-overview",
+            div { class: "budget-overview__grid",
+                table { class: "overview-table",
+                    thead {
+                        tr {
+                            th { span { class: "sr-only", {l.t("Part", "Del")} } }
+                            th { class: "num", {l.t("Budget", "Budget")} }
+                            th { class: "num", {l.t("Actual", "Utfall")} }
+                        }
                     }
-                },
-                p { class: "budget-other__hint",
-                    {l.t(
-                        "Spending here this month that you haven't planned for.",
-                        "Det här har ni lagt pengar på den här månaden utan att ha planerat för det.",
-                    )}
+                    tbody {
+                        for (kind, b, a) in totals.iter().copied() {
+                            tr { key: "{kind.as_str()}", class: "{kind_class(kind)}",
+                                th { scope: "row",
+                                    span { class: "kind-swatch" }
+                                    "{kind_label(l, kind)}"
+                                }
+                                td { class: "num",
+                                    "{fmt_kr(b)}"
+                                    if kind != BudgetKind::Income && inc_b > Decimal::ZERO {
+                                        small { "{percent(b, inc_b):.0} %" }
+                                    }
+                                }
+                                td { class: "num",
+                                    "{fmt_kr(a)}"
+                                    if kind != BudgetKind::Income && inc_a > Decimal::ZERO {
+                                        small { "{percent(a, inc_a):.0} %" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    tfoot {
+                        tr {
+                            th { scope: "row", {l.t("Left after everything", "Kvar efter allt")} }
+                            td { class: if left_b < Decimal::ZERO { "num diff-neg" } else { "num" }, "{fmt_signed_kr(left_b)}" }
+                            td { class: if left_a < Decimal::ZERO { "num diff-neg" } else { "num" }, "{fmt_signed_kr(left_a)}" }
+                        }
+                    }
                 }
-                ul { class: "budget-other__list",
-                    for e in other {
-                        li { key: "{e.category_id}",
-                            span { class: "envelope__dot", style: "background: {e.color};" }
-                            span { class: "budget-other__name", "{e.name}" }
-                            span { class: "budget-other__spent", "{fmt_kr(e.spent)}" }
+
+                div { class: "income-split",
+                    p { class: "income-split__title", {l.t("How the income is split", "Så fördelas inkomsten")} }
+                    if inc_b <= Decimal::ZERO && inc_a <= Decimal::ZERO {
+                        p { class: "empty-state",
+                            {l.t(
+                                "Add your income to the budget to see how it is split.",
+                                "Lägg in era inkomster i budgeten för att se hur de fördelas.",
+                            )}
+                        }
+                    } else {
+                        SplitBar { label: l.t("Planned", "Planerat"), parts: planned_parts.clone() }
+                        SplitBar { label: l.t("Actual", "Utfall"), parts: actual_parts }
+                        ul { class: "split-legend",
+                            for part in planned_parts {
+                                li { key: "{part.name}",
+                                    span { class: "split-legend__swatch", style: "background: {part.color};" }
+                                    "{part.name}"
+                                }
+                            }
                         }
                     }
                 }
@@ -298,48 +471,164 @@ fn Envelopes(envelopes: Vec<Envelope>, on_add: EventHandler<()>) -> Element {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+struct SplitPart {
+    name: String,
+    amount: Decimal,
+    pct: f64,
+    color: &'static str,
+    /// White text on dark blocks, near-black on light ones.
+    light_text: bool,
+}
+
+impl SplitPart {
+    fn new(
+        name: &str,
+        amount: Decimal,
+        whole: Decimal,
+        color: &'static str,
+        light_text: bool,
+    ) -> Self {
+        Self {
+            name: name.to_string(),
+            amount,
+            pct: percent(amount, whole),
+            color,
+            light_text,
+        }
+    }
+}
+
+/// A tall segmented bar: one whole (the income) split into its parts, the
+/// share printed on each block that has room.
 #[component]
-fn EnvelopeCard(envelope: Envelope) -> Element {
-    let l = use_lang();
-    let budget = envelope.budget.unwrap_or_default();
-    let left = budget - envelope.spent;
-    let status = envelope_status(envelope.spent, budget);
-    let pct = (used_fraction(envelope.spent, budget) * 100.0).clamp(0.0, 100.0);
-
-    let (chip_class, chip_text) = match status {
-        EnvelopeStatus::Plenty => ("chip chip--ok", l.t("Plenty left", "Gott om utrymme")),
-        EnvelopeStatus::RunningLow => ("chip chip--low", l.t("Running low", "Snart slut")),
-        EnvelopeStatus::AllUsed => ("chip chip--done", l.t("All used", "Allt använt")),
-        EnvelopeStatus::Over => ("chip chip--over", l.t("Over", "Över")),
-    };
-    let fill_color = if status == EnvelopeStatus::Over {
-        "var(--expense)".to_string()
-    } else {
-        envelope.color.clone()
-    };
-
+fn SplitBar(#[props(into)] label: String, parts: Vec<SplitPart>) -> Element {
+    let description = parts
+        .iter()
+        .filter(|p| p.pct > 0.0)
+        .map(|p| format!("{} {:.0} %", p.name, p.pct))
+        .collect::<Vec<_>>()
+        .join(", ");
     rsx! {
-        article { class: "envelope",
-            div { class: "envelope__head",
-                span { class: "envelope__dot", style: "background: {envelope.color};" }
-                h3 { class: "envelope__name", "{envelope.name}" }
-                span { class: "{chip_class}", "{chip_text}" }
-            }
-            p { class: "envelope__left",
-                if left >= Decimal::ZERO {
-                    {l.s(format!("{} left", fmt_kr(left)), format!("{} kvar", fmt_kr(left)))}
-                } else {
-                    {l.s(format!("{} over", fmt_kr(left)), format!("{} över", fmt_kr(left)))}
+        div { class: "splitbar",
+            span { class: "splitbar__label", "{label}" }
+            div { class: "splitbar__track", role: "img", "aria-label": "{label}: {description}",
+                for part in parts.into_iter().filter(|p| p.pct > 0.0) {
+                    div {
+                        key: "{part.name}",
+                        class: if part.light_text { "splitbar__part splitbar__part--light" } else { "splitbar__part" },
+                        style: "flex: {part.pct} 1 0; background: {part.color};",
+                        title: "{part.name}: {fmt_kr(part.amount)} ({part.pct:.0} %)",
+                        if part.pct >= 9.0 {
+                            span { "{part.pct:.0} %" }
+                        }
+                    }
                 }
             }
-            div { class: "budget-meter budget-meter--sm",
-                div { class: "budget-meter__fill", style: "width: {pct:.1}%; background: {fill_color};" }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The budget in detail: one table per section
+// ---------------------------------------------------------------------------
+
+#[component]
+fn BudgetSheet(envelopes: Vec<Envelope>, on_edit: EventHandler<()>) -> Element {
+    let l = use_lang();
+    rsx! {
+        h2 { class: "budget-section-title", {l.t("The budget in detail", "Budgeten i detalj")} }
+        div { class: "sheet-grid",
+            for kind in KINDS {
+                SheetSection {
+                    key: "{kind.as_str()}",
+                    kind,
+                    rows: envelopes.iter().filter(|e| e.kind == kind).cloned().collect::<Vec<_>>(),
+                    on_edit,
+                }
             }
-            p { class: "envelope__of",
-                {l.s(
-                    format!("{} of {} spent", fmt_kr(envelope.spent), fmt_kr(budget)),
-                    format!("{} av {} använt", fmt_kr(envelope.spent), fmt_kr(budget)),
-                )}
+        }
+    }
+}
+
+#[component]
+fn SheetSection(kind: BudgetKind, rows: Vec<Envelope>, on_edit: EventHandler<()>) -> Element {
+    let l = use_lang();
+    let (total_b, total_a) = section_totals(&rows, kind);
+    let total_diff = difference(kind, total_b, total_a);
+
+    rsx! {
+        section { class: "sheet {kind_class(kind)}",
+            header { class: "sheet__head",
+                h3 { span { class: "kind-swatch" } "{kind_label(l, kind)}" }
+                p { "{kind_hint(l, kind)}" }
+            }
+            table { class: "sheet__table",
+                thead {
+                    tr {
+                        th { {l.t("Category", "Kategori")} }
+                        th { class: "num", {l.t("Budget", "Budget")} }
+                        th { class: "num", {l.t("Actual", "Utfall")} }
+                        th { class: "num", {l.t("Difference", "Skillnad")} }
+                    }
+                }
+                tbody {
+                    if rows.is_empty() {
+                        tr {
+                            td { class: "sheet__empty", colspan: "4",
+                                {l.t("Nothing here yet.", "Inget här än.")}
+                                " "
+                                button { class: "btn-text", onclick: move |_| on_edit.call(()),
+                                    {l.t("Add a category", "Lägg till en kategori")}
+                                }
+                            }
+                        }
+                    }
+                    for e in rows.iter() {
+                        {
+                            let budget = e.budget.unwrap_or_default();
+                            let diff = difference(kind, budget, e.spent);
+                            let pct = (used_fraction(e.spent, budget) * 100.0).clamp(0.0, 100.0);
+                            let over = kind.is_spending() && e.budget.is_some() && e.spent > budget;
+                            rsx! {
+                                tr { key: "{e.category_id}",
+                                    td { class: "sheet__name",
+                                        span { class: "envelope__dot", style: "background: {e.color};" }
+                                        span { class: "sheet__name-text",
+                                            "{e.name}"
+                                            if e.budget.is_some() && kind != BudgetKind::Income {
+                                                span { class: "sheet__meter",
+                                                    span {
+                                                        class: if over { "sheet__meter-fill sheet__meter-fill--over" } else { "sheet__meter-fill" },
+                                                        style: "width: {pct:.1}%; background: {e.color};",
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    td { class: "num",
+                                        if let Some(b) = e.budget { "{fmt_kr(b)}" } else { span { class: "muted", "–" } }
+                                    }
+                                    td { class: "num", "{fmt_kr(e.spent)}" }
+                                    td {
+                                        class: if e.budget.is_none() { "num muted" } else if diff < Decimal::ZERO { "num diff-neg" } else { "num diff-pos" },
+                                        if e.budget.is_some() { "{fmt_signed_kr(diff)}" } else { "–" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if !rows.is_empty() {
+                    tfoot {
+                        tr {
+                            th { {l.t("Total", "Totalt")} }
+                            td { class: "num", "{fmt_kr(total_b)}" }
+                            td { class: "num", "{fmt_kr(total_a)}" }
+                            td { class: if total_diff < Decimal::ZERO { "num diff-neg" } else { "num diff-pos" }, "{fmt_signed_kr(total_diff)}" }
+                        }
+                    }
+                }
             }
         }
     }
@@ -360,7 +649,11 @@ fn BudgetIntro(
         .into_iter()
         .filter(|e| e.suggested > Decimal::ZERO)
         .collect();
-    let total: Decimal = suggestions.iter().map(|e| e.suggested).sum();
+    let spending_total: Decimal = suggestions
+        .iter()
+        .filter(|e| e.kind.is_spending())
+        .map(|e| e.suggested)
+        .sum();
     let mut saving = use_signal(|| false);
     let mut error = use_signal(|| None::<String>);
 
@@ -369,6 +662,7 @@ fn BudgetIntro(
         .map(|e| BudgetAmount {
             category_id: e.category_id,
             amount: e.suggested,
+            kind: e.kind,
         })
         .collect();
     let use_suggestion = move |_| {
@@ -420,9 +714,12 @@ fn BudgetIntro(
                     }
                     ul {
                         for e in suggestions.iter() {
-                            li { key: "{e.category_id}",
+                            li { key: "{e.category_id}", class: "{kind_class(e.kind)}",
                                 span { class: "envelope__dot", style: "background: {e.color};" }
-                                span { class: "budget-intro__name", "{e.name}" }
+                                span { class: "budget-intro__name",
+                                    "{e.name}"
+                                    small { "{kind_label(l, e.kind)}" }
+                                }
                                 span { class: "budget-intro__amount",
                                     {l.s(
                                         format!("{} a month", fmt_kr(e.suggested)),
@@ -432,8 +729,8 @@ fn BudgetIntro(
                             }
                         }
                         li { class: "budget-intro__total",
-                            span { {l.t("In total", "Totalt")} }
-                            span { class: "budget-intro__amount", "{fmt_kr(total)}" }
+                            span { {l.t("Costs in total", "Kostnader totalt")} }
+                            span { class: "budget-intro__amount", "{fmt_kr(spending_total)}" }
                         }
                     }
                 }
@@ -473,6 +770,9 @@ fn BudgetEditor(
             .filter_map(|e| e.budget.map(|b| (e.category_id, plain_number(b))))
             .collect()
     });
+    // Section per category; categories with no history start as everyday costs.
+    let mut kinds: Signal<HashMap<Uuid, BudgetKind>> =
+        use_signal(|| envelopes.iter().map(|e| (e.category_id, e.kind)).collect());
     let mut saving = use_signal(|| false);
     let mut error = use_signal(|| None::<String>);
 
@@ -484,7 +784,7 @@ fn BudgetEditor(
     let Some(Ok(all)) = categories() else {
         return rsx! { p { class: "empty-state", {l.t("Loading…", "Laddar…")} } };
     };
-    // Every top-level spending category can get a budget.
+    // Every top-level category that counts can get a budget.
     let tops: Vec<Category> = all
         .into_iter()
         .filter(|c| c.parent_id.is_none() && !c.ignored)
@@ -507,12 +807,30 @@ fn BudgetEditor(
         };
     }
 
-    let total: Decimal = values.read().values().filter_map(|v| parse_amount(v)).sum();
+    let kind_of = move |id: &Uuid| {
+        kinds
+            .read()
+            .get(id)
+            .copied()
+            .unwrap_or(BudgetKind::Variable)
+    };
     let any_suggestion = tops.iter().any(|c| {
         by_id
             .get(&c.id)
             .is_some_and(|e| e.suggested > Decimal::ZERO)
     });
+
+    // Totals per section for the footer.
+    let section_sum = |kind: BudgetKind| -> Decimal {
+        tops.iter()
+            .filter(|c| kind_of(&c.id) == kind)
+            .filter_map(|c| values.read().get(&c.id).and_then(|v| parse_amount(v)))
+            .sum()
+    };
+    let income_total = section_sum(BudgetKind::Income);
+    let cost_total = section_sum(BudgetKind::Fixed) + section_sum(BudgetKind::Variable);
+    let savings_total = section_sum(BudgetKind::Savings);
+    let left = income_total - cost_total - savings_total;
 
     let fill_suggestions = {
         let by_id = by_id.clone();
@@ -532,26 +850,18 @@ fn BudgetEditor(
         let mut amounts = Vec::new();
         for id in &ids {
             let raw = values.read().get(id).cloned().unwrap_or_default();
-            if raw.trim().is_empty() {
-                amounts.push(BudgetAmount {
-                    category_id: *id,
-                    amount: Decimal::ZERO,
-                });
-                continue;
-            }
-            match parse_amount(&raw) {
-                Some(a) => amounts.push(BudgetAmount {
-                    category_id: *id,
-                    amount: a,
-                }),
-                None => {
-                    error.set(Some(l.s(
-                        format!("\u{201c}{raw}\u{201d} doesn't look like an amount."),
-                        format!("\u{201d}{raw}\u{201d} ser inte ut som ett belopp."),
-                    )));
-                    return;
-                }
-            }
+            let Some(amount) = parse_amount(&raw) else {
+                error.set(Some(l.s(
+                    format!("\u{201c}{raw}\u{201d} doesn't look like an amount."),
+                    format!("\u{201d}{raw}\u{201d} ser inte ut som ett belopp."),
+                )));
+                return;
+            };
+            amounts.push(BudgetAmount {
+                category_id: *id,
+                amount,
+                kind: kind_of(id),
+            });
         }
         error.set(None);
         spawn(async move {
@@ -579,53 +889,70 @@ fn BudgetEditor(
             },
             p { class: "budget-editor__hint",
                 {l.t(
-                    "Write how much you want to spend on each thing in a normal month. Leave it empty to skip.",
-                    "Skriv hur mycket ni vill lägga på varje sak en vanlig månad. Lämna tomt för att hoppa över.",
+                    "Write how much you expect or want for each thing in a normal month, and which part of the budget it belongs to. Leave it empty to skip.",
+                    "Skriv hur mycket ni räknar med eller vill lägga på varje sak en vanlig månad, och vilken del av budgeten den hör till. Lämna tomt för att hoppa över.",
                 )}
             }
-            ul { class: "budget-editor__list",
-                for c in tops {
-                    {
-                        let id = c.id;
-                        let suggested = by_id.get(&id).map(|e| e.suggested).unwrap_or_default();
-                        let spent = by_id.get(&id).map(|e| e.spent).unwrap_or_default();
-                        let value = values.read().get(&id).cloned().unwrap_or_default();
-                        rsx! {
-                            li { key: "{id}", class: "budget-editor__row",
-                                span { class: "envelope__dot", style: "background: {c.color};" }
-                                label { class: "budget-editor__name", r#for: "budget-{id}",
-                                    "{c.name}"
-                                    if spent > Decimal::ZERO {
-                                        small {
-                                            {l.s(
-                                                format!("{} spent so far this month", fmt_kr(spent)),
-                                                format!("{} använt hittills i månaden", fmt_kr(spent)),
-                                            )}
+            for kind in KINDS {
+                div { key: "{kind.as_str()}", class: "budget-editor__section {kind_class(kind)}",
+                    h3 { span { class: "kind-swatch" } "{kind_label(l, kind)}" small { "{kind_hint(l, kind)}" } }
+                    ul { class: "budget-editor__list",
+                        for c in tops.iter().filter(|c| kind_of(&c.id) == kind).cloned() {
+                            {
+                                let id = c.id;
+                                let suggested = by_id.get(&id).map(|e| e.suggested).unwrap_or_default();
+                                let spent = by_id.get(&id).map(|e| e.spent).unwrap_or_default();
+                                let value = values.read().get(&id).cloned().unwrap_or_default();
+                                rsx! {
+                                    li { key: "{id}", class: "budget-editor__row",
+                                        span { class: "envelope__dot", style: "background: {c.color};" }
+                                        label { class: "budget-editor__name", r#for: "budget-{id}",
+                                            "{c.name}"
+                                            if spent > Decimal::ZERO {
+                                                small {
+                                                    {l.s(
+                                                        format!("{} so far this month", fmt_kr(spent)),
+                                                        format!("{} hittills i månaden", fmt_kr(spent)),
+                                                    )}
+                                                }
+                                            }
+                                        }
+                                        select {
+                                            class: "input-std input-std--compact budget-editor__kind",
+                                            "aria-label": l.t("Part of the budget", "Del av budgeten"),
+                                            onchange: move |e| {
+                                                if let Some(k) = BudgetKind::parse(&e.value()) {
+                                                    kinds.write().insert(id, k);
+                                                }
+                                            },
+                                            for k in KINDS {
+                                                option { value: "{k.as_str()}", selected: k == kind, "{kind_label(l, k)}" }
+                                            }
+                                        }
+                                        if suggested > Decimal::ZERO {
+                                            button {
+                                                class: "budget-editor__suggest",
+                                                title: l.t("Use the suggestion", "Använd förslaget"),
+                                                onclick: move |_| { values.write().insert(id, plain_number(suggested)); },
+                                                {l.s(
+                                                    format!("Suggestion: {}", fmt_kr(suggested)),
+                                                    format!("Förslag: {}", fmt_kr(suggested)),
+                                                )}
+                                            }
+                                        }
+                                        span { class: "budget-editor__input",
+                                            input {
+                                                id: "budget-{id}",
+                                                class: "input-std",
+                                                r#type: "text",
+                                                inputmode: "numeric",
+                                                placeholder: "0",
+                                                value,
+                                                oninput: move |e| { values.write().insert(id, e.value()); },
+                                            }
+                                            span { "kr" }
                                         }
                                     }
-                                }
-                                if suggested > Decimal::ZERO {
-                                    button {
-                                        class: "budget-editor__suggest",
-                                        title: l.t("Use the suggestion", "Använd förslaget"),
-                                        onclick: move |_| { values.write().insert(id, plain_number(suggested)); },
-                                        {l.s(
-                                            format!("Suggestion: {}", fmt_kr(suggested)),
-                                            format!("Förslag: {}", fmt_kr(suggested)),
-                                        )}
-                                    }
-                                }
-                                span { class: "budget-editor__input",
-                                    input {
-                                        id: "budget-{id}",
-                                        class: "input-std",
-                                        r#type: "text",
-                                        inputmode: "numeric",
-                                        placeholder: "0",
-                                        value,
-                                        oninput: move |e| { values.write().insert(id, e.value()); },
-                                    }
-                                    span { "kr" }
                                 }
                             }
                         }
@@ -633,11 +960,16 @@ fn BudgetEditor(
                 }
             }
             div { class: "budget-editor__footer",
-                p { class: "budget-editor__total",
-                    {l.s(
-                        format!("In total {} a month", fmt_kr(total)),
-                        format!("Totalt {} i månaden", fmt_kr(total)),
-                    )}
+                div { class: "budget-editor__totals",
+                    p { {l.s(format!("In: {}", fmt_kr(income_total)), format!("In: {}", fmt_kr(income_total)))} }
+                    p { {l.s(format!("Costs: {}", fmt_kr(cost_total)), format!("Kostnader: {}", fmt_kr(cost_total)))} }
+                    p { {l.s(format!("Savings: {}", fmt_kr(savings_total)), format!("Sparande: {}", fmt_kr(savings_total)))} }
+                    p { class: if left < Decimal::ZERO { "budget-editor__left diff-neg" } else { "budget-editor__left" },
+                        {l.s(
+                            format!("Left over: {}", fmt_signed_kr(left)),
+                            format!("Kvar: {}", fmt_signed_kr(left)),
+                        )}
+                    }
                 }
                 if let Some(err) = error() {
                     p { class: "form-error", "{err}" }
@@ -730,6 +1062,24 @@ mod tests {
         assert_eq!(parse_amount(""), Some(Decimal::ZERO));
         assert_eq!(parse_amount("-5"), None);
         assert_eq!(parse_amount("mat"), None);
+    }
+
+    #[test]
+    fn differences_and_signs() {
+        let d = |s: &str| Decimal::from_str(s).unwrap();
+        assert_eq!(
+            difference(BudgetKind::Variable, d("3000"), d("2344")),
+            d("656")
+        );
+        assert_eq!(
+            difference(BudgetKind::Income, d("30000"), d("32000")),
+            d("2000")
+        );
+        assert_eq!(fmt_signed_kr(d("656")), "+656 kr");
+        assert_eq!(fmt_signed_kr(d("-300")), "\u{2212}300 kr");
+        assert_eq!(fmt_signed_kr(d("0.2")), "0 kr");
+        assert_eq!(percent(d("200"), d("1000")), 20.0);
+        assert_eq!(percent(d("1"), d("0")), 0.0);
     }
 
     #[test]

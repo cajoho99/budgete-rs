@@ -63,6 +63,12 @@
     color: var(--expense);
   }
 
+  &__scope {
+    margin: -4px 0 8px;
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+
   &__mood {
     margin: 0 0 14px;
     font-size: 16px;
@@ -181,134 +187,346 @@
   }
 }
 
-// ── Envelopes ─────────────────────────────────────────────────────────────
+// ── Section colours (like the blocks of a budget sheet) ──────────────────
+
+.kind-income {
+  --kind-tint: #e2ebbd;
+  --kind-ink: #3f512e;
+  --kind-solid: #6f9b4a;
+}
+.kind-fixed {
+  --kind-tint: #f6e0c8;
+  --kind-ink: #6a4a22;
+  --kind-solid: #c98a2e;
+}
+.kind-variable {
+  --kind-tint: #f6d6e3;
+  --kind-ink: #6a3049;
+  --kind-solid: #c2577f;
+}
+.kind-savings {
+  --kind-tint: #d8e8f2;
+  --kind-ink: #24506e;
+  --kind-solid: #2f84c4;
+}
+
+[data-theme="dark"] {
+  .kind-income {
+    --kind-tint: #34422a;
+    --kind-ink: #dbe8c4;
+  }
+  .kind-fixed {
+    --kind-tint: #45382a;
+    --kind-ink: #f0d9b8;
+  }
+  .kind-variable {
+    --kind-tint: #45303a;
+    --kind-ink: #f3cfdd;
+  }
+  .kind-savings {
+    --kind-tint: #283a47;
+    --kind-ink: #cfe3f1;
+  }
+}
+
+.kind-swatch {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 3px;
+  background: var(--kind-solid);
+  vertical-align: 0;
+}
 
 .budget-section-title {
-  margin: 0 0 12px;
+  margin: 8px 0 12px;
   font-family: var(--serif);
   font-size: 26px;
   font-weight: 500;
   letter-spacing: -0.03em;
 }
 
-.envelopes {
+.envelope__dot {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px #ffffff66;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--text-dim);
+}
+
+.diff-pos {
+  color: var(--income);
+}
+
+.diff-neg {
+  color: var(--expense);
+}
+
+// ── Overview ─────────────────────────────────────────────────────────────
+
+.budget-overview__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 22px 32px;
+  align-items: start;
+}
+
+.overview-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+
+  th,
+  td {
+    padding: 8px 6px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  thead th {
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.075em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  tbody th {
+    text-align: left;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  tbody tr th {
+    border-left: 4px solid var(--kind-tint);
+    padding-left: 10px;
+  }
+
+  td small {
+    display: block;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  tfoot th,
+  tfoot td {
+    border-bottom: 0;
+    padding-top: 10px;
+    font-weight: 700;
+    text-align: left;
+  }
+
+  tfoot td {
+    text-align: right;
+  }
+}
+
+.income-split {
+  &__title {
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--text-muted);
+  }
+}
+
+// Tall segmented bar: one whole split into parts (≤ 28px, 2px gaps, 4px corners).
+.splitbar {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+
+  &__label {
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--text-secondary);
+  }
+
+  &__track {
+    display: flex;
+    gap: 2px;
+    height: 28px;
+  }
+
+  &__part {
+    display: flex;
+    align-items: center;
+    min-width: 2px;
+    padding: 0 6px;
+    border-radius: 4px;
+    color: #231f14;
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+
+    &--light {
+      color: #fff;
+    }
+  }
+}
+
+.split-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 12px 0 0 80px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text-secondary);
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+}
+
+// ── The budget in detail: one table per section ──────────────────────────
+
+.sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
   margin-bottom: 24px;
 }
 
-.envelope {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 16px 18px 15px;
-  border-radius: 18px;
+.sheet {
+  overflow: hidden;
+  border-radius: 16px;
   border: 1px solid var(--border);
   background: var(--bg-card);
   box-shadow: var(--shadow-surface);
 
   &__head {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-  }
+    padding: 12px 16px 10px;
+    background: var(--kind-tint);
+    color: var(--kind-ink);
 
-  &__dot {
-    display: inline-block;
-    flex: none;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    box-shadow: inset 0 0 0 2px #ffffff66;
-  }
-
-  &__name {
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-    font-size: 16px;
-    font-weight: 700;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &__left {
-    margin: 2px 0 0;
-    font-family: var(--serif);
-    font-size: 28px;
-    font-weight: 500;
-    letter-spacing: -0.03em;
-    font-variant-numeric: tabular-nums;
-  }
-
-  &__of {
-    margin: 0;
-    font-size: 13px;
-    color: var(--text-muted);
-  }
-}
-
-.chip {
-  flex: none;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 700;
-
-  &--ok {
-    background: var(--green);
-    color: var(--green-ink);
-  }
-  &--low {
-    background: var(--butter);
-    color: var(--butter-ink);
-  }
-  &--done {
-    background: var(--ice);
-    color: var(--ice-ink);
-  }
-  &--over {
-    background: var(--pink);
-    color: var(--pink-ink);
-  }
-}
-
-// ── Spending without a budget ─────────────────────────────────────────────
-
-.budget-other {
-  &__hint {
-    margin: 0 0 10px;
-    font-size: 14px;
-    color: var(--text-muted);
-  }
-
-  &__list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-
-    li {
+    h3 {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 8px 0;
-      border-bottom: 1px solid var(--border-subtle);
+      margin: 0;
+      font-size: 16px;
+      font-weight: 750;
+    }
 
-      &:last-child {
-        border-bottom: 0;
-      }
+    p {
+      margin: 2px 0 0 18px;
+      font-size: 12px;
+      opacity: 0.85;
+    }
+  }
+
+  &__table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+
+    th,
+    td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: middle;
+    }
+
+    th:first-child,
+    td:first-child {
+      padding-left: 16px;
+    }
+
+    th:last-child,
+    td:last-child {
+      padding-right: 16px;
+    }
+
+    thead th {
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      text-align: left;
+    }
+
+    thead th.num {
+      text-align: right;
+    }
+
+    tfoot th,
+    tfoot td {
+      border-bottom: 0;
+      font-weight: 750;
+      background: color-mix(in srgb, var(--kind-tint) 45%, transparent);
+    }
+
+    tfoot th {
+      text-align: left;
     }
   }
 
   &__name {
-    flex: 1;
+    width: 100%;
+
+    > .envelope__dot {
+      margin-right: 8px;
+      vertical-align: -1px;
+    }
   }
 
-  &__spent {
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
+  &__name-text {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    vertical-align: middle;
+  }
+
+  &__meter {
+    display: block;
+    width: 90px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--bg-row-alt);
+    overflow: hidden;
+  }
+
+  &__meter-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+
+    &--over {
+      background: var(--expense) !important;
+    }
+  }
+
+  &__empty {
+    color: var(--text-muted);
+    font-size: 13px;
   }
 }
 
@@ -375,6 +593,13 @@
 
   &__name {
     flex: 1;
+    display: flex;
+    flex-direction: column;
+
+    small {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
   }
 
   &__amount {
@@ -478,6 +703,35 @@
     }
   }
 
+  &__section {
+    margin-bottom: 14px;
+
+    h3 {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 8px;
+      margin: 0;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--kind-tint);
+      color: var(--kind-ink);
+      font-size: 15px;
+      font-weight: 750;
+
+      small {
+        font-size: 12px;
+        font-weight: 500;
+        opacity: 0.85;
+      }
+    }
+  }
+
+  &__kind {
+    flex: none;
+    width: 170px;
+  }
+
   &__footer {
     display: flex;
     flex-wrap: wrap;
@@ -487,11 +741,21 @@
     padding-top: 14px;
   }
 
-  &__total {
-    margin: 0;
-    font-family: var(--serif);
-    font-size: 22px;
-    letter-spacing: -0.03em;
+  &__totals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+
+    p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+  }
+
+  &__left {
+    font-weight: 750;
+    color: var(--text-primary);
   }
 
   &__actions {
@@ -524,8 +788,27 @@
     display: none;
   }
 
-  .envelopes {
+  .budget-overview__grid,
+  .sheet-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sheet__meter {
+    width: 64px;
+  }
+
+  .sheet__table {
+    font-size: 13px;
+
+    th,
+    td {
+      padding: 8px 6px;
+    }
+  }
+
+  .budget-editor__kind {
+    width: auto;
+    flex: 1;
   }
 
   .budget-intro {
@@ -542,5 +825,13 @@
 
   .budget-editor__input {
     margin-left: auto;
+  }
+}
+
+// Two sheet columns only when there is room for four number columns each.
+@media (max-width: 1180px) {
+  .budget-overview__grid,
+  .sheet-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

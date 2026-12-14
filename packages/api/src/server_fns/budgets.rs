@@ -4,7 +4,7 @@
 //! category's subcategories counts toward its parent's envelope. The period is
 //! the household's configured salary period, or the calendar month.
 
-use crate::models::{BudgetAmount, BudgetOverview, BudgetPeriodConfig};
+use crate::models::{BudgetAmount, BudgetKind, BudgetOverview, BudgetPeriodConfig};
 use chrono::{Datelike, Duration, NaiveDate};
 use dioxus::prelude::*;
 use rust_decimal::Decimal;
@@ -56,6 +56,27 @@ pub fn suggest(total_spent: Decimal, periods_with_data: i32) -> Decimal {
         return Decimal::ZERO;
     }
     friendly_round_up(total_spent / Decimal::from(periods_with_data))
+}
+
+/// Guess a category's section from its net flow: money that mostly comes in
+/// is income, everything else starts out as variable spending.
+pub fn infer_kind(net_out: Decimal) -> BudgetKind {
+    if net_out < Decimal::ZERO {
+        BudgetKind::Income
+    } else {
+        BudgetKind::Variable
+    }
+}
+
+/// The actual outcome ("utfall") for a section from its net money out:
+/// money received for income, money out otherwise. Never negative.
+pub fn outcome(kind: BudgetKind, net_out: Decimal) -> Decimal {
+    let value = if kind == BudgetKind::Income {
+        -net_out
+    } else {
+        net_out
+    };
+    value.max(Decimal::ZERO)
 }
 
 #[cfg(feature = "server")]
@@ -124,8 +145,8 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
         })
         .count() as i32;
 
-    let categories: Vec<(Uuid, String, String)> = sqlx::query_as(
-        "SELECT id, name, color FROM categories \
+    let categories: Vec<(Uuid, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, name, color, budget_kind FROM categories \
          WHERE household_id = $1 AND parent_id IS NULL AND ignored = false ORDER BY name",
     )
     .bind(household_id)
@@ -145,29 +166,32 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
 
     let mut envelopes: Vec<Envelope> = categories
         .into_iter()
-        .map(|(id, name, color)| Envelope {
-            category_id: id,
-            name,
-            color,
-            budget: budgets.get(&id).copied(),
-            spent: spent_now
-                .get(&id)
-                .copied()
-                .unwrap_or_default()
-                .max(Decimal::ZERO),
-            suggested: suggest(
-                spent_hist.get(&id).copied().unwrap_or_default(),
-                periods_with_data,
-            ),
+        .map(|(id, name, color, stored_kind)| {
+            let net_now = spent_now.get(&id).copied().unwrap_or_default();
+            let net_hist = spent_hist.get(&id).copied().unwrap_or_default();
+            let chosen = stored_kind.as_deref().and_then(BudgetKind::parse);
+            let kind = chosen.unwrap_or_else(|| infer_kind(net_now + net_hist));
+            Envelope {
+                category_id: id,
+                name,
+                color,
+                kind,
+                kind_chosen: chosen.is_some(),
+                budget: budgets.get(&id).copied(),
+                spent: outcome(kind, net_now),
+                suggested: suggest(outcome(kind, net_hist), periods_with_data),
+            }
         })
-        // Income-only categories (salary etc.) never show up as envelopes.
         .filter(|e| e.budget.is_some() || e.spent > Decimal::ZERO || e.suggested > Decimal::ZERO)
         .collect();
-    envelopes.sort_by(|a, b| match (a.budget, b.budget) {
-        (Some(x), Some(y)) => y.cmp(&x),
-        (Some(_), None) => std::cmp::Ordering::Less,
-        (None, Some(_)) => std::cmp::Ordering::Greater,
-        (None, None) => b.spent.cmp(&a.spent),
+    // Budget-sheet order: income, fixed, variable, savings; biggest first within.
+    envelopes.sort_by(|a, b| {
+        a.kind.cmp(&b.kind).then_with(|| {
+            b.budget
+                .unwrap_or_default()
+                .cmp(&a.budget.unwrap_or_default())
+                .then_with(|| b.spent.cmp(&a.spent))
+        })
     });
 
     let income: Decimal = sqlx::query_scalar(
@@ -221,6 +245,7 @@ pub async fn set_budgets(amounts: Vec<BudgetAmount>) -> Result<(), ServerFnError
     for BudgetAmount {
         category_id,
         amount,
+        kind,
     } in amounts
     {
         // Only the household's own top-level categories can carry a budget.
@@ -236,6 +261,13 @@ pub async fn set_budgets(amounts: Vec<BudgetAmount>) -> Result<(), ServerFnError
         if !owned {
             return Err(ServerFnError::new("unknown category"));
         }
+
+        sqlx::query("UPDATE categories SET budget_kind = $1 WHERE id = $2")
+            .bind(kind.as_str())
+            .bind(category_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err)?;
 
         if amount <= Decimal::ZERO {
             sqlx::query("DELETE FROM budgets WHERE household_id = $1 AND category_id = $2")
@@ -293,6 +325,18 @@ mod tests {
             budget_period(None, date(2026, 1, 5), -3),
             (date(2025, 10, 1), date(2025, 10, 31))
         );
+    }
+
+    #[test]
+    fn kinds_and_outcomes() {
+        assert_eq!(infer_kind(d("-32000")), BudgetKind::Income);
+        assert_eq!(infer_kind(d("500")), BudgetKind::Variable);
+        assert_eq!(infer_kind(d("0")), BudgetKind::Variable);
+        assert_eq!(outcome(BudgetKind::Income, d("-32000")), d("32000"));
+        assert_eq!(outcome(BudgetKind::Variable, d("1200")), d("1200"));
+        assert_eq!(outcome(BudgetKind::Fixed, d("-50")), d("0"));
+        assert_eq!(BudgetKind::parse("savings"), Some(BudgetKind::Savings));
+        assert_eq!(BudgetKind::parse("nope"), None);
     }
 
     #[test]
