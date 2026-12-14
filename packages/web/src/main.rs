@@ -36,6 +36,9 @@ enum Route {
 
 const FAVICON: Asset = asset!("/assets/favicon.ico");
 const FAVICON_SVG: Asset = asset!("/assets/favicon.svg");
+const APPLE_TOUCH_ICON: Asset = asset!("/assets/apple-touch-icon.png");
+/// App logo (same artwork as the favicon) for the sidebar and full-page screens.
+pub(crate) const LOGO: Asset = asset!("/assets/favicon.svg");
 const MAIN_CSS: Asset = asset!("/assets/main.css");
 
 /// Inline script injected into <head> before any CSS renders.
@@ -128,7 +131,9 @@ fn App() -> Element {
         document::Title { "Budgets" }
         document::Meta { name: "viewport", content: "width=device-width, initial-scale=1" }
         document::Link { rel: "icon", r#type: "image/svg+xml", href: FAVICON_SVG }
-        document::Link { rel: "icon", r#type: "image/x-icon", sizes: "48x48", href: FAVICON }
+        document::Link { rel: "icon", r#type: "image/x-icon", sizes: "16x16 32x32 48x48", href: FAVICON }
+        document::Link { rel: "apple-touch-icon", sizes: "180x180", href: APPLE_TOUCH_ICON }
+        document::Meta { name: "theme-color", content: "#3b4731" }
         document::Link { rel: "stylesheet", href: MAIN_CSS }
         document::Script { {THEME_INIT_SCRIPT} }
         Router::<Route> {}
@@ -144,6 +149,7 @@ fn AppLayout() -> Element {
     rsx! {
         div { class: "app-shell",
             ui::Navbar {
+                logo: LOGO.to_string(),
                 dark_mode: dark_mode(),
                 on_toggle: move |_| *dark_mode.write() = !dark_mode(),
                 on_toggle_lang: move |_| {

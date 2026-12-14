@@ -50,7 +50,7 @@ pub fn Login() -> Element {
 #[component]
 pub fn BrandMark() -> Element {
     rsx! {
-        span { class: "brand-tile", Icon { name: "moon" } }
+        img { class: "brand-logo", src: crate::LOGO, alt: "" }
     }
 }
 

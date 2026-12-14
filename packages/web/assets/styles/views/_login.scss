@@ -27,7 +27,15 @@
   box-shadow: var(--shadow-surface);
 }
 
-.login-box .brand-tile {
+.brand-logo {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  box-shadow: 0 6px 18px #303d2945;
+}
+
+.login-box .brand-logo {
   margin: 0 auto 18px;
 }
 
@@ -64,26 +72,6 @@
 
   &:hover {
     background: var(--forest-deep);
-  }
-}
-
-// ── Brand tile (moon mark) on full-page screens ──────────────────────────
-
-.brand-tile {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 15px;
-  background: var(--sidebar-bg);
-  color: #f4e8d0;
-  box-shadow:
-    0 4px 14px #303d2940,
-    inset 0 1px 0 #ffffff20;
-
-  .icon {
-    width: 26px;
-    height: 26px;
   }
 }
 

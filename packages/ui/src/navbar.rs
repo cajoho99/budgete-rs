@@ -19,6 +19,9 @@ pub fn Navbar(
     dark_mode: bool,
     on_toggle: EventHandler<()>,
     on_toggle_lang: EventHandler<()>,
+    /// URL of the app logo shown next to the brand name.
+    #[props(into)]
+    logo: String,
 ) -> Element {
     let mut nav_open = use_signal(|| false);
     let l = use_lang();
@@ -33,7 +36,7 @@ pub fn Navbar(
         aside { class: if nav_open() { "sidebar sidebar--open" } else { "sidebar" },
             div { class: "sidebar__top",
                 span { class: "sidebar__brand",
-                    span { class: "sidebar__brand-mark", Icon { name: "moon" } }
+                    img { class: "sidebar__logo", src: "{logo}", alt: "" }
                     span { "Budget" }
                 }
                 button {
