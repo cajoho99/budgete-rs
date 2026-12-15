@@ -41,6 +41,29 @@ fn compute_dedup_hash_for_row(source_str: &str, row: &crate::csv::ParsedRow) -> 
     compute_dedup_hash(source_str, row.date, &row.description, row.amount)
 }
 
+/// Dedup hashes for all rows of one file. Rows that are identical within the
+/// same file (two friends swishing the same amount on the same day, two
+/// identical coffees) get an occurrence suffix (`#2`, `#3`, …) so none is
+/// mistaken for a duplicate. The first occurrence keeps the plain hash, so
+/// files imported before this rule still dedupe, and re-importing the same
+/// file yields the same suffixes.
+#[cfg(feature = "server")]
+fn dedup_hashes_for_file(source_str: &str, rows: &[crate::csv::ParsedRow]) -> Vec<String> {
+    let mut seen: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+    rows.iter()
+        .map(|row| {
+            let base = compute_dedup_hash_for_row(source_str, row);
+            let n = seen.entry(base.clone()).or_insert(0);
+            *n += 1;
+            if *n == 1 {
+                base
+            } else {
+                format!("{base}#{n}")
+            }
+        })
+        .collect()
+}
+
 /// Parse the import content for any supported source into [`ParsedRow`]s.
 #[cfg(all(test, feature = "server"))]
 mod tests {
@@ -56,6 +79,25 @@ mod tests {
             currency: "SEK".to_string(),
             is_pending: false,
         }
+    }
+
+    #[test]
+    fn identical_rows_in_one_file_get_distinct_hashes() {
+        let day = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
+        let rows = vec![
+            dated_row(day, "Swish inbetalning", "1917.00"),
+            dated_row(day, "Swish inbetalning", "1917.00"),
+            dated_row(day, "Kortköp", "-250.00"),
+            dated_row(day, "Swish inbetalning", "1917.00"),
+        ];
+        let hashes = dedup_hashes_for_file("nordea", &rows);
+        // First occurrence keeps the plain hash (compatible with old imports).
+        assert_eq!(hashes[0], compute_dedup_hash_for_row("nordea", &rows[0]));
+        assert_eq!(hashes[1], format!("{}#2", hashes[0]));
+        assert_eq!(hashes[3], format!("{}#3", hashes[0]));
+        assert_eq!(hashes[2], compute_dedup_hash_for_row("nordea", &rows[2]));
+        // Same file again → same hashes, so a re-import still skips everything.
+        assert_eq!(hashes, dedup_hashes_for_file("nordea", &rows));
     }
 
     #[test]
@@ -191,10 +233,7 @@ pub async fn preview_csv(
     let db = pool();
     let source_str = source.to_string();
 
-    let hashes: Vec<String> = rows
-        .iter()
-        .map(|row| compute_dedup_hash_for_row(&source_str, row))
-        .collect();
+    let hashes = dedup_hashes_for_file(&source_str, &rows);
 
     let existing: std::collections::HashSet<String> = sqlx::query_scalar(
         "SELECT dedup_hash FROM transactions WHERE household_id = $1 AND dedup_hash = ANY($2)",
@@ -250,9 +289,8 @@ pub async fn import_csv(
     let mut pending: u32 = 0;
     let mut confirmed: u32 = 0;
 
-    for row in rows {
-        let dedup_hash = compute_dedup_hash_for_row(&source_str, &row);
-
+    let hashes = dedup_hashes_for_file(&source_str, &rows);
+    for (row, dedup_hash) in rows.into_iter().zip(hashes) {
         // A row already imported before is skipped as usual.
         let exists: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM transactions WHERE household_id = $1 AND dedup_hash = $2)",
@@ -383,6 +421,7 @@ pub async fn create_transaction(
             source,
             currency,
             is_pending,
+            split_of,
             category_id,
             NULL::text AS category_name,
             NULL::text AS category_color,
@@ -490,6 +529,7 @@ pub async fn get_transactions(
             t.source,
             t.currency,
             t.is_pending,
+            t.split_of,
             t.category_id,
             c.name     AS category_name,
             c.color    AS category_color,
@@ -544,6 +584,7 @@ pub async fn update_transaction(
             t.source,
             t.currency,
             t.is_pending,
+            t.split_of,
             t.category_id,
             c.name     AS category_name,
             c.color    AS category_color,
@@ -601,6 +642,7 @@ pub async fn update_transaction(
             source,
             currency,
             is_pending,
+            split_of,
             category_id,
             NULL::text AS category_name,
             NULL::text AS category_color,
@@ -634,22 +676,53 @@ pub async fn update_transaction(
 #[server]
 pub async fn delete_transaction(id: uuid::Uuid) -> Result<(), ServerFnError> {
     let household_id = current_household_id().await?;
-    let db = pool();
+    let err = |e: sqlx::Error| ServerFnError::new(e.to_string());
+    let mut tx = pool().begin().await.map_err(err)?;
+
+    // Deleting a part of a split purchase gives its amount back to the
+    // purchase, so no money silently disappears. Deleting a purchase removes
+    // its parts too (ON DELETE CASCADE).
+    let part: Option<(uuid::Uuid, rust_decimal::Decimal)> = sqlx::query_as(
+        "SELECT split_of, amount FROM transactions \
+         WHERE id = $1 AND household_id = $2 AND split_of IS NOT NULL",
+    )
+    .bind(id)
+    .bind(household_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(err)?;
 
     sqlx::query("DELETE FROM transactions WHERE id = $1 AND household_id = $2")
         .bind(id)
         .bind(household_id)
-        .execute(db)
+        .execute(&mut *tx)
         .await
-        .map_err(|e| ServerFnError::new(e.to_string()))?;
+        .map_err(err)?;
 
+    if let Some((parent_id, amount)) = part {
+        sqlx::query(
+            "UPDATE transactions SET amount = amount + $2, \
+                 split_total = CASE WHEN EXISTS (SELECT 1 FROM transactions WHERE split_of = $1) \
+                                    THEN split_total END \
+             WHERE id = $1",
+        )
+        .bind(parent_id)
+        .bind(amount)
+        .execute(&mut *tx)
+        .await
+        .map_err(err)?;
+    }
+
+    tx.commit().await.map_err(err)?;
     Ok(())
 }
 
 /// Return the next unclassified (non-pending) transaction for the current household
-/// and the total remaining count. The queue is ordered oldest-first.
+/// and the total remaining count. The queue is ordered oldest-first, except that
+/// `focus` (e.g. a just-made Apple Pay purchase opened from the phone) comes first
+/// while it is still unsorted.
 #[server]
-pub async fn get_queue_state() -> Result<QueueState, ServerFnError> {
+pub async fn get_queue_state(focus: Option<uuid::Uuid>) -> Result<QueueState, ServerFnError> {
     let household_id = current_household_id().await?;
     let db = pool();
 
@@ -672,6 +745,7 @@ pub async fn get_queue_state() -> Result<QueueState, ServerFnError> {
             t.source,
             t.currency,
             t.is_pending,
+            t.split_of,
             t.category_id,
             c.name     AS category_name,
             c.color    AS category_color,
@@ -680,11 +754,12 @@ pub async fn get_queue_state() -> Result<QueueState, ServerFnError> {
         FROM transactions t
         LEFT JOIN categories c ON c.id = t.category_id
         WHERE t.household_id = $1 AND t.category_id IS NULL AND t.is_pending = false
-        ORDER BY t.date ASC NULLS LAST, t.created_at ASC
+        ORDER BY (t.id = $2) DESC NULLS LAST, t.date ASC NULLS LAST, t.created_at ASC
         LIMIT 4
         "#,
     )
     .bind(household_id)
+    .bind(focus)
     .fetch_all(db)
     .await
     .map_err(|e| ServerFnError::new(e.to_string()))?;

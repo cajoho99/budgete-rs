@@ -89,6 +89,9 @@ fn BudgetContent(
                 if overview.unsorted_count > 0 {
                     UnsortedNudge { count: overview.unsorted_count }
                 }
+                if overview.outlay_balance.abs() >= Decimal::ONE {
+                    OutlayCard { balance: overview.outlay_balance }
+                }
                 BudgetOverviewPanel { envelopes: overview.envelopes.clone() }
                 BudgetSheet { envelopes: overview.envelopes.clone(), on_edit: move |_| editing.set(true) }
             }
@@ -210,6 +213,40 @@ fn BudgetHero(overview: BudgetOverview) -> Element {
                             )}
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/// What friends still owe (negative balance) or what came back beyond the
+/// outlay (positive), from the Utlägg category.
+#[component]
+fn OutlayCard(balance: Decimal) -> Element {
+    let l = use_lang();
+    let owed = balance < Decimal::ZERO;
+    rsx! {
+        Link { to: Route::Transactions {}, class: "budget-outlay",
+            Tile { icon: "users", tone: Tone::Lilac }
+            span { class: "budget-nudge__text",
+                strong {
+                    if owed {
+                        {l.s(
+                            format!("Friends owe you {}", fmt_kr(balance)),
+                            format!("Vänner är skyldiga er {}", fmt_kr(balance)),
+                        )}
+                    } else {
+                        {l.s(
+                            format!("You've been paid back {} more than you laid out", fmt_kr(balance)),
+                            format!("Ni har fått tillbaka {} mer än ni lagt ut", fmt_kr(balance)),
+                        )}
+                    }
+                }
+                small {
+                    {l.t(
+                        "Outlays don't count in the budget. Sort the Swish payments you get back under Outlays.",
+                        "Utlägg räknas inte i budgeten. Sortera Swish-betalningarna du får tillbaka under Utlägg.",
+                    )}
                 }
             }
         }
@@ -990,7 +1027,7 @@ fn BudgetEditor(
 // ---------------------------------------------------------------------------
 
 /// Parse a typed amount: allows spaces, "kr" and a decimal comma. Rejects negatives.
-fn parse_amount(raw: &str) -> Option<Decimal> {
+pub(crate) fn parse_amount(raw: &str) -> Option<Decimal> {
     let cleaned: String = raw
         .trim()
         .trim_end_matches("kr")

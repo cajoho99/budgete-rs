@@ -18,6 +18,9 @@ pub fn TransactionQueueCard(
     categories: Vec<Category>,
     suggested_category: Option<Category>,
     on_classify: EventHandler<(Transaction, Category)>,
+    /// Opens "Split purchase" for the card's transaction.
+    #[props(default)]
+    on_split: Option<EventHandler<Transaction>>,
 ) -> Element {
     let l = use_lang();
     let amount = transaction.amount;
@@ -48,6 +51,17 @@ pub fn TransactionQueueCard(
             p { class: "queue-card__meta", "{date_str} · {crate::format::source_label(l, &transaction.source)}" }
             p { class: "queue-card__desc", "{transaction.description}" }
             p { class: "queue-card__amount", style: "color: {amount_color};", "{amount_str}" }
+            if let (Some(split), None) = (on_split, transaction.split_of) {
+                button {
+                    class: "btn-ghost btn-ghost--sm queue-card__split",
+                    onclick: {
+                        let tx = transaction.clone();
+                        move |_| split.call(tx.clone())
+                    },
+                    crate::Icon { name: "list" }
+                    {l.t("Split purchase", "Dela upp köp")}
+                }
+            }
 
             p { class: "queue-card__pick-label", {l.t("Suggested", "Förslag")} }
             div {

@@ -224,7 +224,23 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
     .await
     .map_err(db_err)?;
 
+    let outlay_balance: Decimal = sqlx::query_scalar(
+        r#"
+        SELECT COALESCE(SUM(t.amount), 0)
+        FROM transactions t
+        JOIN categories c ON c.id = t.category_id
+        LEFT JOIN categories p ON p.id = c.parent_id
+        WHERE t.household_id = $1 AND (c.budget_kind = $2 OR p.budget_kind = $2)
+        "#,
+    )
+    .bind(household_id)
+    .bind(crate::server_fns::split::OUTLAY_KIND)
+    .fetch_one(db)
+    .await
+    .map_err(db_err)?;
+
     Ok(BudgetOverview {
+        outlay_balance,
         period_start: start,
         period_end: end,
         today,

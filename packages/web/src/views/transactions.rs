@@ -13,7 +13,8 @@ pub fn Transactions() -> Element {
     let l = use_lang();
     let mut transactions_res =
         use_resource(|| async { get_transactions(TransactionFilter::default()).await });
-    let categories_res = use_resource(list_categories);
+    let mut categories_res = use_resource(list_categories);
+    let mut splitting = use_signal(|| None::<Transaction>);
 
     let categories: Vec<Category> = categories_res().and_then(|r| r.ok()).unwrap_or_default();
 
@@ -77,10 +78,24 @@ pub fn Transactions() -> Element {
                                 menu_action: Some(TxMenuAction {
                                     on_edit: EventHandler::new(on_edit),
                                     on_delete: EventHandler::new(on_delete),
+                                    on_split: Some(EventHandler::new(move |tx: Transaction| splitting.set(Some(tx)))),
                                 }),
                             }
                         }
                     }
+                }
+            }
+
+            if let Some(tx) = splitting() {
+                super::split::SplitDialog {
+                    transaction: tx,
+                    categories: categories.clone(),
+                    on_done: move |_| {
+                        splitting.set(None);
+                        transactions_res.restart();
+                        categories_res.restart();
+                    },
+                    on_cancel: move |_| splitting.set(None),
                 }
             }
         }

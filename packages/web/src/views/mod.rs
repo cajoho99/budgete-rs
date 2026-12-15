@@ -7,12 +7,13 @@ mod household_settings;
 mod household_setup;
 mod login;
 mod projects;
+mod split;
 mod transactions;
 mod upload;
 
 pub use analytics::Analytics;
 pub use budget::Budget;
-pub use classify::Classify;
+pub use classify::{Classify, SortPurchase};
 pub use household_settings::HouseholdSettings;
 pub use household_setup::HouseholdSetup;
 pub use login::Login;

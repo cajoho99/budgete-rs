@@ -57,6 +57,7 @@ pub(crate) struct TransactionRow {
     pub source: String,
     pub currency: String,
     pub is_pending: bool,
+    pub split_of: Option<uuid::Uuid>,
     pub category_id: Option<uuid::Uuid>,
     pub category_name: Option<String>,
     pub category_color: Option<String>,
@@ -83,6 +84,7 @@ impl From<TransactionRow> for Transaction {
             currency: r.currency,
             is_pending: r.is_pending,
             category,
+            split_of: r.split_of,
         }
     }
 }

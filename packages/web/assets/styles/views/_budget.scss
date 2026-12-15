@@ -835,3 +835,33 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+// ── Outlays: what friends still owe ──────────────────────────────────────
+
+.budget-outlay {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  margin: -14px 0 26px;
+  border-radius: 14px;
+  background: var(--lilac);
+  color: #4f3a57;
+
+  .tile {
+    background: var(--bg-card);
+  }
+
+  .budget-nudge__text small {
+    opacity: 0.85;
+  }
+}
+
+[data-theme="dark"] .budget-outlay {
+  color: #eadcf0;
+}
+
+// When there is no "unsorted" nudge above it, keep normal spacing.
+.budget-hero + .budget-outlay {
+  margin-top: 0;
+}

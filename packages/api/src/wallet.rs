@@ -64,6 +64,19 @@ pub fn parse_wallet_amount(raw: &str) -> Option<Decimal> {
         .filter(|d| !d.is_zero())
 }
 
+/// Accept only a bare origin (`scheme://host[:port]`), as sent by the browser.
+pub fn normalize_origin(raw: &str) -> Option<String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    let rest = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))?;
+    let valid = !rest.is_empty()
+        && rest
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']'));
+    valid.then(|| trimmed.to_string())
+}
+
 /// Whether a bank row dated `bank_date` may be the same purchase as a live
 /// entry dated `wallet_date`.
 pub fn dates_match(wallet_date: NaiveDate, bank_date: NaiveDate) -> bool {
@@ -127,18 +140,25 @@ mod server {
             .into_response()
     }
 
-    /// The household of the user owning `token`, marking the token as used.
-    async fn household_for_token(token: &str) -> Result<Option<Uuid>, sqlx::Error> {
-        sqlx::query_scalar(
+    /// The household of the user owning `token` and the address the key was
+    /// created from, marking the token as used.
+    async fn household_for_token(
+        token: &str,
+    ) -> Result<Option<(Uuid, Option<String>)>, sqlx::Error> {
+        sqlx::query_as(
             "UPDATE api_tokens t SET last_used_at = NOW() \
              FROM users u \
              WHERE t.token_hash = $1 AND u.id = t.user_id AND u.household_id IS NOT NULL \
-             RETURNING u.household_id",
+             RETURNING u.household_id, t.base_url",
         )
         .bind(hash_token(token))
         .fetch_optional(pool())
         .await
-        .map(Option::flatten)
+    }
+
+    /// `base` + `path`, where `base` is an origin like `https://budget.tail1234.ts.net`.
+    pub fn join_url(base: &str, path: &str) -> String {
+        format!("{}{path}", base.trim_end_matches('/'))
     }
 
     /// `POST /api/wallet/transactions`: store one live Apple Pay purchase.
@@ -160,8 +180,8 @@ mod server {
                 "Budget: missing or invalid token",
             );
         }
-        let household_id = match household_for_token(token).await {
-            Ok(Some(h)) => h,
+        let (household_id, base_url) = match household_for_token(token).await {
+            Ok(Some(found)) => found,
             Ok(None) => {
                 return reply(StatusCode::UNAUTHORIZED, false, "Budget: unknown token");
             }
@@ -209,10 +229,10 @@ mod server {
             Uuid::new_v4()
         ));
 
-        let result = sqlx::query(
+        let result: Result<Uuid, sqlx::Error> = sqlx::query_scalar(
             "INSERT INTO transactions \
              (date, description, amount, source, currency, dedup_hash, is_pending, household_id) \
-             VALUES ($1, $2, $3, $4, 'SEK', $5, false, $6)",
+             VALUES ($1, $2, $3, $4, 'SEK', $5, false, $6) RETURNING id",
         )
         .bind(today)
         .bind(&merchant)
@@ -220,18 +240,44 @@ mod server {
         .bind(WALLET_SOURCE)
         .bind(&dedup_hash)
         .bind(household_id)
-        .execute(pool())
+        .fetch_one(pool())
         .await;
 
         match result {
-            Ok(_) => reply(
-                StatusCode::CREATED,
-                true,
-                format!(
-                    "{merchant} – {} kr",
-                    format!("{amount:.2}").replace('.', ",")
-                ),
-            ),
+            Ok(id) => {
+                // A link straight to sorting this purchase, for the Shortcut's
+                // optional "Sort now?" step. Built from the address the phone
+                // used (honouring a proxy such as `tailscale serve`).
+                // Prefer the address saved with the key; fall back to the
+                // request's own address for keys made before that existed.
+                let path = format!("/sort/{id}");
+                let url = match base_url.filter(|b| !b.is_empty()) {
+                    Some(base) => join_url(&base, &path),
+                    None => {
+                        let header = |name: &str| {
+                            headers
+                                .get(name)
+                                .and_then(|v| v.to_str().ok())
+                                .map(|s| s.split(',').next().unwrap_or(s).trim().to_string())
+                        };
+                        let host = header("x-forwarded-host").or_else(|| header("host"));
+                        let proto =
+                            header("x-forwarded-proto").unwrap_or_else(|| "http".to_string());
+                        host.map(|h| join_url(&format!("{proto}://{h}"), &path))
+                            .unwrap_or(path)
+                    }
+                };
+                (
+                    StatusCode::CREATED,
+                    Json(serde_json::json!({
+                        "ok": true,
+                        "message": format!("{merchant} – {} kr", format!("{amount:.2}").replace('.', ",")),
+                        "id": id,
+                        "url": url,
+                    })),
+                )
+                    .into_response()
+            }
             Err(e) => {
                 tracing::error!("wallet insert failed: {e}");
                 reply(
@@ -258,7 +304,8 @@ mod server {
     ) -> Result<bool, sqlx::Error> {
         let candidate: Option<Uuid> = sqlx::query_scalar(
             "SELECT id FROM transactions \
-             WHERE household_id = $1 AND source = $2 AND amount = $3 \
+             WHERE household_id = $1 AND source = $2 AND split_of IS NULL \
+               AND COALESCE(split_total, amount) = $3 \
                AND date BETWEEN $4 - $5::int AND $4 + $6::int \
              ORDER BY ABS(date - $4), created_at \
              LIMIT 1",
@@ -287,6 +334,16 @@ mod server {
         .bind(dedup_hash)
         .execute(pool())
         .await?;
+        // Parts split off a live purchase follow it to the bank's date and source.
+        sqlx::query(
+            "UPDATE transactions SET date = $2, source = $3, currency = $4 WHERE split_of = $1",
+        )
+        .bind(id)
+        .bind(date)
+        .bind(source)
+        .bind(currency)
+        .execute(pool())
+        .await?;
         Ok(true)
     }
 
@@ -294,7 +351,8 @@ mod server {
     pub async fn count_unconfirmed(household_id: Uuid) -> Result<i64, sqlx::Error> {
         sqlx::query_scalar(
             "SELECT COUNT(*) FROM transactions \
-             WHERE household_id = $1 AND source = $2 AND date < CURRENT_DATE - 7",
+             WHERE household_id = $1 AND source = $2 AND split_of IS NULL \
+               AND date < CURRENT_DATE - 7",
         )
         .bind(household_id)
         .bind(WALLET_SOURCE)
@@ -323,6 +381,21 @@ mod tests {
         assert_eq!(parse_wallet_amount("0,00 kr"), None);
         assert_eq!(parse_wallet_amount(""), None);
         assert_eq!(parse_wallet_amount("kr"), None);
+    }
+
+    #[test]
+    fn origins() {
+        assert_eq!(
+            normalize_origin("https://budget.tail1234.ts.net/"),
+            Some("https://budget.tail1234.ts.net".to_string())
+        );
+        assert_eq!(
+            normalize_origin("http://100.64.1.2:8080"),
+            Some("http://100.64.1.2:8080".to_string())
+        );
+        assert_eq!(normalize_origin("http://"), None);
+        assert_eq!(normalize_origin("https://x.com/evil"), None);
+        assert_eq!(normalize_origin("javascript:alert(1)"), None);
     }
 
     #[test]

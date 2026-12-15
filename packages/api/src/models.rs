@@ -46,6 +46,9 @@ pub struct Transaction {
     pub is_pending: bool,
     /// `None` when the transaction has not yet been classified.
     pub category: Option<Category>,
+    /// Set when this row is a part split off another purchase.
+    #[serde(default)]
+    pub split_of: Option<Uuid>,
 }
 
 impl Transaction {
@@ -301,6 +304,9 @@ pub struct BudgetOverview {
     /// Purchases this period that have no category yet.
     pub unsorted_count: i64,
     pub unsorted_spent: Decimal,
+    /// Balance of Utlägg: negative = friends still owe you this much.
+    #[serde(default)]
+    pub outlay_balance: Decimal,
 }
 
 /// A budget amount and section to store for one top-level category
@@ -323,4 +329,16 @@ pub struct WalletToken {
     pub name: String,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub last_used_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+// ---------------------------------------------------------------------------
+// Splitting purchases
+// ---------------------------------------------------------------------------
+
+/// One part to split off a purchase: how much (in kronor, positive) goes to
+/// which category. What is not split off stays on the original purchase.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SplitPart {
+    pub category_id: Uuid,
+    pub amount: Decimal,
 }

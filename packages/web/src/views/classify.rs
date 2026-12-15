@@ -10,11 +10,23 @@ use ui::{
 };
 use uuid::Uuid;
 
+/// The sort queue (oldest first).
 #[component]
 pub fn Classify() -> Element {
+    rsx! { ClassifyView { focus: None } }
+}
+
+/// The sort queue with one purchase first, opened from the Apple Pay Shortcut.
+#[component]
+pub fn SortPurchase(id: String) -> Element {
+    rsx! { ClassifyView { focus: Uuid::parse_str(&id).ok() } }
+}
+
+#[component]
+fn ClassifyView(focus: Option<Uuid>) -> Element {
     let l = use_lang();
     let mut categories_res = use_resource(list_categories);
-    let mut queue_res = use_resource(get_queue_state);
+    let mut queue_res = use_resource(move || get_queue_state(focus));
 
     // ── Inline-edit state ─────────────────────────────────────────────────
     let mut editing_id: Signal<Option<Uuid>> = use_signal(|| None);
@@ -114,6 +126,8 @@ pub fn Classify() -> Element {
         }
     };
 
+    let mut splitting = use_signal(|| None::<api::models::Transaction>);
+
     let on_classify = move |(tx, cat): (api::models::Transaction, Category)| async move {
         let tx_id = tx.id;
         let _ = classify_transaction(tx_id, Some(cat.id)).await;
@@ -201,6 +215,7 @@ pub fn Classify() -> Element {
                                             categories: categories.clone(),
                                             suggested_category: state.suggested_category,
                                             on_classify: EventHandler::new(on_classify),
+                                            on_split: Some(EventHandler::new(move |tx| splitting.set(Some(tx)))),
                                         }
                                     }
                                     // ── Upcoming preview ──────────────────
@@ -548,6 +563,19 @@ pub fn Classify() -> Element {
                             }
                         }
                     }
+                }
+            }
+
+            if let Some(tx) = splitting() {
+                super::split::SplitDialog {
+                    transaction: tx,
+                    categories: categories_res().and_then(|r| r.ok()).unwrap_or_default(),
+                    on_done: move |_| {
+                        splitting.set(None);
+                        queue_res.restart();
+                        categories_res.restart();
+                    },
+                    on_cancel: move |_| splitting.set(None),
                 }
             }
         }

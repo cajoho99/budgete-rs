@@ -2,8 +2,8 @@ use api::{get_lang, get_theme};
 use dioxus::document::eval;
 use dioxus::prelude::*;
 use views::{
-    Analytics, Budget, Classify, HouseholdSettings, HouseholdSetup, Login, Projects, Transactions,
-    Upload,
+    Analytics, Budget, Classify, HouseholdSettings, HouseholdSetup, Login, Projects, SortPurchase,
+    Transactions, Upload,
 };
 
 mod views;
@@ -24,6 +24,9 @@ enum Route {
         Upload {},
         #[route("/classify")]
         Classify {},
+        // Opened from the Apple Pay Shortcut: sort this purchase first.
+        #[route("/sort/:id")]
+        SortPurchase { id: String },
         #[route("/transactions")]
         Transactions {},
         #[route("/projects")]

@@ -44,7 +44,8 @@ pub fn ApplePayPanel() -> Element {
         spawn(async move {
             busy.set(true);
             error.set(None);
-            match create_wallet_token(name()).await {
+            let origin = endpoint().strip_suffix(ENDPOINT_PATH).map(str::to_string);
+            match create_wallet_token(name(), origin).await {
                 Ok(t) => {
                     new_token.set(Some(t));
                     copied.set(None);
@@ -202,9 +203,16 @@ pub fn ApplePayPanel() -> Element {
                     }
                 }
                 li {
+                    strong { {l.t("Optional – sort right away: ", "Valfritt – sortera direkt: ")} }
                     {l.t(
-                        "Optional: add Get Dictionary Value (key: message) and Show Notification, so you see what was saved.",
-                        "Valfritt: lägg till Hämta ordboksvärde (nyckel: message) och Visa notis, så ser du vad som sparades.",
+                        "add Show Alert with the text “Sort now?” (keep Show Cancel Button on), then Get Dictionary Value with the key url, then Open URLs. After paying you get a question: OK takes you straight to that purchase in Sort purchases, Cancel lets you sort it later.",
+                        "lägg till Visa varning med texten ”Sortera nu?” (låt Visa Avbryt-knapp vara på), sedan Hämta ordboksvärde med nyckeln url och sist Öppna URL:er. Efter betalningen får du en fråga: OK tar dig direkt till köpet under Sortera köp, Avbryt låter dig sortera det senare.",
+                    )}
+                }
+                li {
+                    {l.t(
+                        "Or, if you just want a confirmation: Get Dictionary Value with the key message, then Show Notification.",
+                        "Eller, om du bara vill ha en bekräftelse: Hämta ordboksvärde med nyckeln message och sedan Visa notis.",
                     )}
                 }
             }

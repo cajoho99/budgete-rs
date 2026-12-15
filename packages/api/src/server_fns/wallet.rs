@@ -45,18 +45,27 @@ pub async fn list_wallet_tokens() -> Result<Vec<WalletToken>, ServerFnError> {
 /// Create a token for the signed-in user and return the secret. This is the
 /// only time it is ever available; only its hash is stored.
 #[server]
-pub async fn create_wallet_token(name: String) -> Result<String, ServerFnError> {
+pub async fn create_wallet_token(
+    name: String,
+    base_url: Option<String>,
+) -> Result<String, ServerFnError> {
     let user_id = current_user_id().await?;
     let name = name.trim();
     let name = if name.is_empty() { "iPhone" } else { name };
+    let base_url = base_url
+        .as_deref()
+        .and_then(crate::wallet::normalize_origin);
     let token = generate_token();
-    sqlx::query("INSERT INTO api_tokens (user_id, name, token_hash) VALUES ($1, $2, $3)")
-        .bind(user_id)
-        .bind(name)
-        .bind(hash_token(&token))
-        .execute(pool())
-        .await
-        .map_err(|e| ServerFnError::new(e.to_string()))?;
+    sqlx::query(
+        "INSERT INTO api_tokens (user_id, name, token_hash, base_url) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(user_id)
+    .bind(name)
+    .bind(hash_token(&token))
+    .bind(base_url)
+    .execute(pool())
+    .await
+    .map_err(|e| ServerFnError::new(e.to_string()))?;
     Ok(token)
 }
 

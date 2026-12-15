@@ -19,6 +19,8 @@ pub struct ClassifyAction {
 pub struct TxMenuAction {
     pub on_edit: EventHandler<UpdateTransactionRequest>,
     pub on_delete: EventHandler<Uuid>,
+    /// Opens "Split purchase" for this row, when the view supports it.
+    pub on_split: Option<EventHandler<Transaction>>,
 }
 
 // ── Edit modal ────────────────────────────────────────────────────────────────
@@ -203,7 +205,12 @@ pub fn TransactionRow(
             span { class: "tx-row__date", "{date_str}" }
 
             // Description
-            span { class: "tx-row__desc", "{transaction.description}" }
+            span { class: "tx-row__desc",
+                "{transaction.description}"
+                if transaction.split_of.is_some() {
+                    span { class: "tx-row__part", {l.t("part", "del")} }
+                }
+            }
 
             // Source badge
             span { class: if transaction.source == api::wallet::WALLET_SOURCE { "tx-row__source tx-row__source--live" } else { "tx-row__source" },
@@ -288,8 +295,22 @@ pub fn TransactionRow(
                                     },
                                     {l.t("Edit", "Redigera")}
                                 }
+                                if let (Some(split), None) = (action.on_split, transaction.split_of) {
+                                    button {
+                                        class: "tx-kebab__item",
+                                        r#type: "button",
+                                        onclick: {
+                                            let tx = transaction.clone();
+                                            move |_| {
+                                                *menu_open.write() = false;
+                                                split.call(tx.clone());
+                                            }
+                                        },
+                                        {l.t("Split purchase", "Dela upp köp")}
+                                    }
+                                }
                                 button {
-                                    class: "tx-kebab__item tx-kebab__item--danger",
+                                    class: if transaction.split_of.is_some() { "tx-kebab__item" } else { "tx-kebab__item tx-kebab__item--danger" },
                                     r#type: "button",
                                     onclick: {
                                         let tx_id = transaction.id;
@@ -299,7 +320,11 @@ pub fn TransactionRow(
                                             handler.call(tx_id);
                                         }
                                     },
-                                    {l.t("Delete", "Ta bort")}
+                                    if transaction.split_of.is_some() {
+                                        {l.t("Undo split", "Ångra uppdelning")}
+                                    } else {
+                                        {l.t("Delete", "Ta bort")}
+                                    }
                                 }
                             }
                         }
