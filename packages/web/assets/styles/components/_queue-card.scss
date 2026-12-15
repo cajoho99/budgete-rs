@@ -55,40 +55,74 @@
     letter-spacing: 0.075em;
   }
 
-  &__suggested {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    // Always rendered — reserve the button's height so the picker below
-    // does not shift when the suggestion is absent.
-    min-height: 34px;
-    margin-bottom: 28px;
-  }
-
   &__no-suggestion {
     font-size: 0.85rem;
     color: var(--text-dim);
     margin: 0;
+    line-height: 30px;
   }
 
+  // Ledger: label column on the left, pills on the right. Saves the
+  // label line each group used to take.
   &__groups {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  &__group {
+    display: grid;
+    grid-template-columns: 104px 1fr;
+    column-gap: 12px;
+    align-items: start;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-subtle);
+
+    // The suggestion is the first row; always rendered so nothing shifts.
+    &--suggested {
+      padding: 8px 10px;
+      margin: 6px -10px 0;
+      background: var(--bg-card-alt);
+      border-radius: 12px;
+      border-bottom: 0;
+
+      .queue-card__group-label {
+        color: var(--text-primary);
+
+        &::before {
+          content: "✦";
+          color: var(--lilac-ink, var(--text-muted));
+          font-size: 11px;
+        }
+      }
+    }
   }
 
   &__group-label {
-    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12px;
     font-weight: 650;
+    line-height: 30px; // matches pill height so the label centres on the first row
     color: var(--text-secondary);
-    margin: 0 0 6px;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  &__group-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    // colour is set inline (dynamic)
   }
 
   &__subcats {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
   }
 }
 
@@ -97,9 +131,10 @@
 
 .cat-btn {
   border: none;
-  padding: 7px 16px;
+  padding: 5px 13px;
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 20px;
   font-weight: 620;
   cursor: pointer;
   box-shadow:
@@ -172,8 +207,19 @@
     font-size: 0.95rem;
   }
 
-  .queue-card__suggested {
-    min-height: 44px;
+  // Label stacks above the pills so they keep the full width
+  .queue-card__group {
+    grid-template-columns: 1fr;
+    row-gap: 2px;
+  }
+
+  .queue-card__group-label,
+  .queue-card__no-suggestion {
+    line-height: 24px;
+  }
+
+  .queue-card__subcats {
+    gap: 8px;
   }
 
   .queue-preview__date {

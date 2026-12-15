@@ -98,27 +98,71 @@ pub fn TransactionQueueCard(
                 }
             }
 
-            p { class: "queue-card__pick-label", {l.t("Suggested", "Förslag")} }
+            p { class: "queue-card__pick-label", {l.t("Assign category", "Välj kategori")} }
+            // Ledger: one row per group, label on the left, pills on the right.
+            // The suggestion is the first row so it costs no extra label/gap.
             div {
-                class: "queue-card__suggested",
-                match suggestion {
-                    Some(cat) => rsx! {
-                        CategoryButton {
-                            key: "{cat.id}",
-                            category: cat,
-                            transaction: transaction.clone(),
-                            for_whom,
-                            on_classify,
+                class: "queue-card__groups",
+                div { class: "queue-card__group queue-card__group--suggested",
+                    p { class: "queue-card__group-label",
+                        {l.t("Suggested", "Förslag")}
+                    }
+                    div { class: "queue-card__subcats",
+                        match suggestion {
+                            Some(cat) => rsx! {
+                                CategoryButton {
+                                    key: "{cat.id}",
+                                    category: cat,
+                                    transaction: transaction.clone(),
+                                    for_whom,
+                                    on_classify,
+                                }
+                            },
+                            None => rsx! {
+                                p { class: "queue-card__no-suggestion",
+                                    {l.t(
+                                        "No suggestion — first time seeing this description.",
+                                        "Inget förslag — första gången den här beskrivningen dyker upp.",
+                                    )}
+                                }
+                            },
                         }
-                    },
-                    None => rsx! {
-                        p { class: "queue-card__no-suggestion",
-                            {l.t(
-                                "No suggestion — first time seeing this description.",
-                                "Inget förslag — första gången den här beskrivningen dyker upp.",
-                            )}
+                    }
+                }
+                for parent in parents.iter() {
+                    {
+                        let parent_id = parent.id;
+                        let subcats: Vec<&Category> = categories
+                            .iter()
+                            .filter(|c| c.parent_id == Some(parent_id))
+                            .collect();
+                        if subcats.is_empty() {
+                            rsx! {}
+                        } else {
+                            rsx! {
+                                div { class: "queue-card__group",
+                                    p { class: "queue-card__group-label",
+                                        span {
+                                            class: "queue-card__group-dot",
+                                            style: "background: {parent.color};",
+                                        }
+                                        "{parent.name}"
+                                    }
+                                    div { class: "queue-card__subcats",
+                                        for sub in subcats.iter() {
+                                            CategoryButton {
+                                                key: "{sub.id}",
+                                                category: (*sub).clone(),
+                                                transaction: transaction.clone(),
+                                                for_whom,
+                                                on_classify,
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    },
+                    }
                 }
             }
 
@@ -128,41 +172,6 @@ pub fn TransactionQueueCard(
                         "Add a few categories to start sorting.",
                         "Lägg till några kategorier för att börja sortera.",
                     )}
-                }
-            } else {
-                p { class: "queue-card__pick-label", {l.t("Assign category", "Välj kategori")} }
-                div {
-                    class: "queue-card__groups",
-                    for parent in parents.iter() {
-                        {
-                            let parent_id = parent.id;
-                            let subcats: Vec<&Category> = categories
-                                .iter()
-                                .filter(|c| c.parent_id == Some(parent_id))
-                                .collect();
-                            if subcats.is_empty() {
-                                rsx! {}
-                            } else {
-                                rsx! {
-                                    div {
-                                        p { class: "queue-card__group-label", "{parent.name}" }
-                                        div {
-                                            class: "queue-card__subcats",
-                                            for sub in subcats.iter() {
-                                                CategoryButton {
-                                                    key: "{sub.id}",
-                                                    category: (*sub).clone(),
-                                                    transaction: transaction.clone(),
-                                                    for_whom,
-                                                    on_classify,
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }
