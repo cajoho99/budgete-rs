@@ -87,6 +87,17 @@ pub struct ImportResult {
     /// Live purchases older than a week still not found in any bank file.
     #[serde(default)]
     pub unconfirmed: u32,
+    /// New purchases sorted straight away by one of the household's rules.
+    #[serde(default)]
+    pub auto_categorized: u32,
+}
+
+/// "Always sort purchases whose description contains `pattern` as `category`."
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CategoryRule {
+    pub id: Uuid,
+    pub pattern: String,
+    pub category: Category,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -123,8 +134,9 @@ pub struct PayerUpdate {
 }
 
 /// Request to create one transaction manually from the upload page.
-/// No `category_id` is provided — these transactions always enter the
-/// unprocessed queue so they can be classified the same way as CSV imports.
+/// No `category_id` is provided — these transactions enter the unprocessed
+/// queue so they can be classified the same way as CSV imports (bulk-added
+/// ones are sorted by the household's rules first, like CSV imports).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CreateTransactionRequest {
     pub date: Option<NaiveDate>,
@@ -189,6 +201,10 @@ pub struct QueueState {
     /// The category most often assigned to previously classified transactions
     /// with the same description as `next`; `None` when no history exists.
     pub suggested_category: Option<Category>,
+    /// `true` when `suggested_category` comes from one of the household's
+    /// rules rather than from earlier purchases.
+    #[serde(default)]
+    pub suggestion_from_rule: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

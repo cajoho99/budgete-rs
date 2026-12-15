@@ -651,3 +651,109 @@ async fn spending_over_time_groups_by_calendar_month(pool: PgPool) {
     assert_eq!(rows[1].1, dec("150.00"), "February expenses");
     assert_eq!(rows[1].2, dec("3000.00"), "February income");
 }
+
+// ── auto-categorization rules ────────────────────────────────────────────────
+
+#[cfg(feature = "integration-tests")]
+async fn insert_rule(pool: &PgPool, household_id: Uuid, pattern: &str, category_id: Uuid) -> Uuid {
+    sqlx::query_scalar(api::rules::UPSERT_RULE_SQL)
+        .bind(household_id)
+        .bind(pattern)
+        .bind(category_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[cfg(feature = "integration-tests")]
+async fn category_of(pool: &PgPool, tx_id: Uuid) -> Option<Uuid> {
+    sqlx::query_scalar("SELECT category_id FROM transactions WHERE id = $1")
+        .bind(tx_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[cfg(feature = "integration-tests")]
+#[sqlx::test]
+async fn rules_sort_unsorted_booked_transactions_longest_pattern_first(pool: PgPool) {
+    let hid = create_household(&pool).await;
+    let other = create_household(&pool).await;
+    let food = insert_category(&pool, hid, "Food", "#111111").await;
+    let groceries = insert_subcategory(&pool, hid, food, "Groceries", "#222222").await;
+    let big_shop = insert_subcategory(&pool, hid, food, "Big shop", "#333333").await;
+    let fun = insert_category(&pool, hid, "Fun", "#444444").await;
+    let other_food = insert_category(&pool, other, "Food", "#555555").await;
+
+    insert_rule(&pool, hid, "ica", groceries).await;
+    insert_rule(&pool, hid, "ICA Maxi", big_shop).await;
+    insert_rule(&pool, other, "ica", other_food).await;
+
+    let d = date(2026, 3, 1);
+    let maxi = insert_tx(&pool, hid, d, "ICA MAXI LINDHAGEN", dec("-900"), "r1").await;
+    let nara = insert_tx(&pool, hid, d, "ica nära", dec("-120"), "r2").await;
+    let netflix = insert_tx(&pool, hid, d, "NETFLIX.COM", dec("-129"), "r3").await;
+    let sorted = insert_tx(&pool, hid, d, "ICA KVANTUM", dec("-300"), "r4").await;
+    sqlx::query("UPDATE transactions SET category_id = $1 WHERE id = $2")
+        .bind(fun)
+        .bind(sorted)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let pending: Uuid = sqlx::query_scalar(
+        "INSERT INTO transactions \
+         (date, description, amount, source, currency, dedup_hash, is_pending, household_id) \
+         VALUES (NULL, 'ICA PENDING', -50, 'nordea', 'SEK', 'r5', true, $1) RETURNING id",
+    )
+    .bind(hid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let foreign = insert_tx(&pool, other, d, "ICA MAXI", dec("-10"), "r6").await;
+
+    let result = sqlx::query(api::rules::APPLY_RULES_SQL)
+        .bind(hid)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert_eq!(result.rows_affected(), 2);
+    assert_eq!(
+        category_of(&pool, maxi).await,
+        Some(big_shop),
+        "longest wins"
+    );
+    assert_eq!(category_of(&pool, nara).await, Some(groceries));
+    assert_eq!(category_of(&pool, netflix).await, None, "no rule matches");
+    assert_eq!(
+        category_of(&pool, sorted).await,
+        Some(fun),
+        "already sorted"
+    );
+    assert_eq!(
+        category_of(&pool, pending).await,
+        None,
+        "pending is skipped"
+    );
+    assert_eq!(category_of(&pool, foreign).await, None, "other household");
+}
+
+#[cfg(feature = "integration-tests")]
+#[sqlx::test]
+async fn rule_with_same_text_in_other_case_is_repointed(pool: PgPool) {
+    let hid = create_household(&pool).await;
+    let a = insert_category(&pool, hid, "A", "#111111").await;
+    let b = insert_category(&pool, hid, "B", "#222222").await;
+
+    let first = insert_rule(&pool, hid, "Spotify", a).await;
+    let second = insert_rule(&pool, hid, "SPOTIFY", b).await;
+    assert_eq!(first, second, "same rule updated, not duplicated");
+
+    let rows: Vec<(String, Uuid)> =
+        sqlx::query_as("SELECT pattern, category_id FROM category_rules WHERE household_id = $1")
+            .bind(hid)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(rows, vec![("SPOTIFY".to_string(), b)]);
+}

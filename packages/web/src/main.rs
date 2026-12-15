@@ -2,8 +2,8 @@ use api::{get_lang, get_theme};
 use dioxus::document::eval;
 use dioxus::prelude::*;
 use views::{
-    Analytics, Budget, Classify, HouseholdSettings, HouseholdSetup, Login, Projects, SortPurchase,
-    Transactions, Upload,
+    Analytics, Budget, Classify, HouseholdSettings, HouseholdSetup, Login, Projects, Rules,
+    SortPurchase, Transactions, Upload,
 };
 
 mod views;
@@ -33,6 +33,8 @@ enum Route {
         Projects {},
         #[route("/analytics")]
         Analytics {},
+        #[route("/rules")]
+        Rules {},
         #[route("/household")]
         HouseholdSettings {},
 }
@@ -196,6 +198,7 @@ fn AppLayout() -> Element {
                         ui::NavGroup { label: l.t("More", "Mer"),
                             NavItem { to: Route::Analytics {}, icon: "chart", label: l.t("Trends", "Trender") }
                             NavItem { to: Route::Projects {}, icon: "folder", label: l.t("Trips & projects", "Resor & projekt") }
+                            NavItem { to: Route::Rules {}, icon: "arrow-right", label: l.t("Rules", "Regler") }
                             NavItem { to: Route::HouseholdSettings {}, icon: "house", label: l.t("Household", "Hushåll") }
                         }
                     }

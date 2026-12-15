@@ -279,6 +279,9 @@ pub fn Upload() -> Element {
                             li { {l.s(format!("{} purchases added", r.imported), format!("{} köp tillagda", r.imported))} }
                             li { {l.s(format!("{} duplicates skipped", r.skipped), format!("{} dubbletter hoppades över", r.skipped))} }
                             li { {pending_line(l, r.pending)} }
+                            if r.auto_categorized > 0 {
+                                li { {auto_sorted_line(l, r.auto_categorized)} }
+                            }
                             if r.confirmed > 0 {
                                 li {
                                     {l.s(
@@ -381,6 +384,13 @@ fn pending_line(l: Lang, n: impl std::fmt::Display) -> String {
     )
 }
 
+fn auto_sorted_line(l: Lang, n: u32) -> String {
+    l.s(
+        format!("{n} sorted automatically by your rules"),
+        format!("{n} sorterades automatiskt av era regler"),
+    )
+}
+
 #[derive(Clone)]
 enum ManualResult {
     Single,
@@ -397,6 +407,9 @@ impl ManualResult {
                 li { {l.s(format!("{} purchases added", r.imported), format!("{} köp tillagda", r.imported))} }
                 li { {l.s(format!("{} duplicates skipped", r.skipped), format!("{} dubbletter hoppades över", r.skipped))} }
                 li { {pending_line(l, r.pending)} }
+                if r.auto_categorized > 0 {
+                    li { {auto_sorted_line(l, r.auto_categorized)} }
+                }
             },
         }
     }

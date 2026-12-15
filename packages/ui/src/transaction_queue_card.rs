@@ -17,6 +17,9 @@ pub fn TransactionQueueCard(
     transaction: Transaction,
     categories: Vec<Category>,
     suggested_category: Option<Category>,
+    /// The suggestion comes from one of the household's rules.
+    #[props(default)]
+    suggestion_from_rule: bool,
     on_classify: EventHandler<(Transaction, Category, Option<uuid::Uuid>)>,
     /// Opens "Split purchase" for the card's transaction.
     #[props(default)]
@@ -98,7 +101,13 @@ pub fn TransactionQueueCard(
                 }
             }
 
-            p { class: "queue-card__pick-label", {l.t("Suggested", "Förslag")} }
+            p { class: "queue-card__pick-label",
+                if suggestion_from_rule {
+                    {l.t("From your rule", "Från er regel")}
+                } else {
+                    {l.t("Suggested", "Förslag")}
+                }
+            }
             div {
                 class: "queue-card__suggested",
                 match suggestion {
