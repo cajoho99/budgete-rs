@@ -9,6 +9,9 @@ pub mod models;
 /// Pure budget/salary-period date math (no DB; compiles for client and server).
 pub mod period;
 
+/// Savings-goal SQL shared with the DB tests (no DB access).
+pub mod goals;
+
 /// Subscription / recurring-charge detection (no DB).
 pub mod recurring;
 
@@ -51,6 +54,7 @@ pub use server_fns::budget_period::*;
 pub use server_fns::budgets::*;
 pub use server_fns::categories::*;
 pub use server_fns::dashboard::*;
+pub use server_fns::goals::*;
 pub use server_fns::groups::*;
 pub use server_fns::household::*;
 pub use server_fns::local_mode::*;

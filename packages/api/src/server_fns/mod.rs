@@ -3,6 +3,7 @@ pub mod budget_period;
 pub mod budgets;
 pub mod categories;
 pub mod dashboard;
+pub mod goals;
 pub mod groups;
 pub mod household;
 pub mod local_mode;

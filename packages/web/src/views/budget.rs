@@ -94,6 +94,7 @@ fn BudgetContent(
                 }
                 BudgetOverviewPanel { envelopes: overview.envelopes.clone() }
                 BudgetSheet { envelopes: overview.envelopes.clone(), on_edit: move |_| editing.set(true) }
+                super::goals::GoalsSummary {}
             }
         }
     }

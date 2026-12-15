@@ -476,3 +476,39 @@ pub struct RecurringCharge {
     /// `false` when it is well past the next expected date (possibly stopped).
     pub active: bool,
 }
+
+// ---------------------------------------------------------------------------
+// Savings goals
+// ---------------------------------------------------------------------------
+
+/// Something the household is saving up for, with progress taken from the
+/// transactions in the linked category or project.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SavingsGoal {
+    pub id: Uuid,
+    pub name: String,
+    /// What to reach, as a positive value.
+    pub target_amount: Decimal,
+    pub target_date: Option<NaiveDate>,
+    /// Money is counted from this date onward.
+    pub start_date: NaiveDate,
+    /// Money sorted into this category (or its subcategories) counts.
+    pub category: Option<Category>,
+    /// Money tagged with this project counts.
+    pub group: Option<Group>,
+    /// Put aside so far (money out minus money taken back), may be negative.
+    pub saved: Decimal,
+}
+
+/// A savings goal to create or update. At most one of `category_id` and
+/// `group_id` may be set.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GoalInput {
+    pub name: String,
+    pub target_amount: Decimal,
+    pub target_date: Option<NaiveDate>,
+    pub category_id: Option<Uuid>,
+    pub group_id: Option<Uuid>,
+    /// Count money from this date; today when `None` on create, unchanged on update.
+    pub start_date: Option<NaiveDate>,
+}
