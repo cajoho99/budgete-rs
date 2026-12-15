@@ -51,10 +51,10 @@ pub async fn split_transaction(id: Uuid, parts: Vec<SplitPart>) -> Result<(), Se
         String,
         Option<Uuid>,
         Option<Uuid>,
-        bool,
+        Option<Uuid>,
     )> = sqlx::query_as(
         "SELECT amount, date, description, source, currency, is_pending, dedup_hash, split_of, \
-                paid_by, shared \
+                paid_by, for_user \
          FROM transactions WHERE id = $1 AND household_id = $2 FOR UPDATE",
     )
     .bind(id)
@@ -72,7 +72,7 @@ pub async fn split_transaction(id: Uuid, parts: Vec<SplitPart>) -> Result<(), Se
         dedup_hash,
         split_of,
         paid_by,
-        shared,
+        for_user,
     )) = parent
     else {
         return Err(ServerFnError::new("Purchase not found"));
@@ -104,7 +104,7 @@ pub async fn split_transaction(id: Uuid, parts: Vec<SplitPart>) -> Result<(), Se
         sqlx::query(
             "INSERT INTO transactions \
              (date, description, amount, source, currency, dedup_hash, is_pending, \
-              category_id, household_id, split_of, paid_by, shared) \
+              category_id, household_id, split_of, paid_by, for_user) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         )
         .bind(date)
@@ -118,7 +118,7 @@ pub async fn split_transaction(id: Uuid, parts: Vec<SplitPart>) -> Result<(), Se
         .bind(household_id)
         .bind(id)
         .bind(paid_by)
-        .bind(shared)
+        .bind(for_user)
         .execute(&mut *tx)
         .await
         .map_err(db_err)?;

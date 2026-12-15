@@ -34,7 +34,8 @@ struct EditForm {
     source: String,
     /// Payer's user id as a string ("" = unknown).
     paid_by: String,
-    shared: bool,
+    /// Who it was for, as a user id string ("" = shared).
+    for_user: String,
     error: String,
 }
 
@@ -47,7 +48,7 @@ impl EditForm {
             currency: tx.currency.clone(),
             source: tx.source.clone(),
             paid_by: tx.paid_by.map(|u| u.to_string()).unwrap_or_default(),
-            shared: tx.shared,
+            for_user: tx.for_user.map(|u| u.to_string()).unwrap_or_default(),
             error: String::new(),
         }
     }
@@ -62,7 +63,7 @@ fn EditModal(
     let mut form = use_signal(|| EditForm::from_tx(&transaction));
     let l = use_lang();
     let members = crate::use_members();
-    let original_payer = (transaction.paid_by, transaction.shared);
+    let original_payer = (transaction.paid_by, transaction.for_user);
 
     let tx_id = transaction.id;
 
@@ -147,13 +148,20 @@ fn EditModal(
                                 }
                             }
                         }
-                        label { class: "checkbox-row tx-modal__shared",
-                            input {
-                                r#type: "checkbox",
-                                checked: form.read().shared,
-                                onchange: move |e| form.write().shared = e.checked(),
+                        div { class: "form-field",
+                            label { class: "form-label", {l.t("For whom", "För vem")} }
+                            select {
+                                class: "input-std",
+                                onchange: move |e| form.write().for_user = e.value(),
+                                option { value: "", selected: form.read().for_user.is_empty(), {l.t("Shared", "Gemensamt")} }
+                                for m in members.iter() {
+                                    option {
+                                        value: "{m.id}",
+                                        selected: form.read().for_user == m.id.to_string(),
+                                        "{m.short_name()}"
+                                    }
+                                }
                             }
-                            span { {l.t("Shared purchase", "Gemensamt köp")} }
                         }
                     }
                 }
@@ -199,9 +207,9 @@ fn EditModal(
                                         source: Some(f.source),
                                         payer: {
                                             let paid_by = uuid::Uuid::parse_str(&f.paid_by).ok();
-                                            (( paid_by, f.shared) != original_payer).then_some(
-                                                api::models::PayerUpdate { paid_by, shared: f.shared },
-                                            )
+                                            let for_user = uuid::Uuid::parse_str(&f.for_user).ok();
+                                            ((paid_by, for_user) != original_payer)
+                                                .then_some(api::models::PayerUpdate { paid_by, for_user })
                                         },
                                     });
                                 }
@@ -251,8 +259,8 @@ pub fn TransactionRow(
                 if transaction.split_of.is_some() {
                     span { class: "tx-row__part", {l.t("part", "del")} }
                 }
-                if !transaction.shared {
-                    span { class: "tx-row__private", {l.t("personal", "privat")} }
+                if let Some(name) = transaction.for_user_name.as_deref().and_then(|n| n.split_whitespace().next()) {
+                    span { class: "tx-row__private", {l.s(format!("for {name}"), format!("för {name}"))} }
                 }
             }
 

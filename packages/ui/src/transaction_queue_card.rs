@@ -17,12 +17,15 @@ pub fn TransactionQueueCard(
     transaction: Transaction,
     categories: Vec<Category>,
     suggested_category: Option<Category>,
-    on_classify: EventHandler<(Transaction, Category)>,
+    on_classify: EventHandler<(Transaction, Category, Option<uuid::Uuid>)>,
     /// Opens "Split purchase" for the card's transaction.
     #[props(default)]
     on_split: Option<EventHandler<Transaction>>,
 ) -> Element {
     let l = use_lang();
+    let members = crate::use_members();
+    // Who the purchase is for; shared unless chosen. Sent along with the category.
+    let mut for_whom: Signal<Option<uuid::Uuid>> = use_signal(|| transaction.for_user);
     let amount = transaction.amount;
     let amount_color = if amount >= rust_decimal::Decimal::ZERO {
         "var(--income)"
@@ -53,10 +56,7 @@ pub fn TransactionQueueCard(
                 if let Some(name) = transaction.paid_by_name.as_deref().and_then(|n| n.split_whitespace().next()) {
                     " · {name}"
                 }
-                if !transaction.shared {
-                    " · "
-                    {l.t("personal", "privat")}
-                }
+
             }
             p { class: "queue-card__desc", "{transaction.description}" }
             p { class: "queue-card__amount", style: "color: {amount_color};", "{amount_str}" }
@@ -72,6 +72,32 @@ pub fn TransactionQueueCard(
                 }
             }
 
+            if members.len() > 1 {
+                p { class: "queue-card__pick-label", {l.t("For whom?", "För vem?")} }
+                div { class: "for-whom", role: "group", "aria-label": l.t("For whom?", "För vem?"),
+                    button {
+                        class: if for_whom().is_none() { "for-whom__btn for-whom__btn--active" } else { "for-whom__btn" },
+                        "aria-pressed": "{for_whom().is_none()}",
+                        onclick: move |_| for_whom.set(None),
+                        {l.t("Shared", "Gemensamt")}
+                    }
+                    for m in members.iter() {
+                        {
+                            let id = m.id;
+                            rsx! {
+                                button {
+                                    key: "{id}",
+                                    class: if for_whom() == Some(id) { "for-whom__btn for-whom__btn--active" } else { "for-whom__btn" },
+                                    "aria-pressed": "{for_whom() == Some(id)}",
+                                    onclick: move |_| for_whom.set(Some(id)),
+                                    "{m.short_name()}"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             p { class: "queue-card__pick-label", {l.t("Suggested", "Förslag")} }
             div {
                 class: "queue-card__suggested",
@@ -81,6 +107,7 @@ pub fn TransactionQueueCard(
                             key: "{cat.id}",
                             category: cat,
                             transaction: transaction.clone(),
+                            for_whom,
                             on_classify,
                         }
                     },
@@ -126,6 +153,7 @@ pub fn TransactionQueueCard(
                                                     key: "{sub.id}",
                                                     category: (*sub).clone(),
                                                     transaction: transaction.clone(),
+                                                    for_whom,
                                                     on_classify,
                                                 }
                                             }
@@ -146,7 +174,8 @@ pub fn TransactionQueueCard(
 fn CategoryButton(
     category: Category,
     transaction: Transaction,
-    on_classify: EventHandler<(Transaction, Category)>,
+    for_whom: Signal<Option<uuid::Uuid>>,
+    on_classify: EventHandler<(Transaction, Category, Option<uuid::Uuid>)>,
 ) -> Element {
     let mut hovered = use_signal(|| false);
     let text_color = contrast_text(&category.color);
@@ -164,7 +193,7 @@ fn CategoryButton(
             onclick: {
                 let tx = transaction.clone();
                 let cat = category.clone();
-                move |_| on_classify.call((tx.clone(), cat.clone()))
+                move |_| on_classify.call((tx.clone(), cat.clone(), for_whom()))
             },
             "{category.name}"
         }

@@ -16,9 +16,9 @@ pub fn Transactions() -> Element {
     let mut categories_res = use_resource(list_categories);
     let mut splitting = use_signal(|| None::<Transaction>);
     // Filters: who paid ("" = everyone, "none" = unknown, or a user id) and
-    // shared/personal ("" = both, "shared", "personal").
+    // who it was for ("" = everything, "shared", or a user id).
     let mut payer_filter = use_signal(String::new);
-    let mut shared_filter = use_signal(String::new);
+    let mut for_filter = use_signal(String::new);
     let members = ui::use_members();
 
     let categories: Vec<Category> = categories_res().and_then(|r| r.ok()).unwrap_or_default();
@@ -59,7 +59,7 @@ pub fn Transactions() -> Element {
                 Some(Err(e)) => rsx! { p { class: "text-error", "{l.t(\"Error\", \"Fel\")}: {e}" } },
                 Some(Ok(all_txs)) => {
                     let pf = payer_filter();
-                    let sf = shared_filter();
+                    let ff = for_filter();
                     let txs: Vec<Transaction> = all_txs
                         .into_iter()
                         .filter(|tx| !tx.is_pending)
@@ -68,10 +68,10 @@ pub fn Transactions() -> Element {
                             "none" => tx.paid_by.is_none(),
                             id => tx.paid_by.map(|u| u.to_string()).as_deref() == Some(id),
                         })
-                        .filter(|tx| match sf.as_str() {
-                            "shared" => tx.shared,
-                            "personal" => !tx.shared,
-                            _ => true,
+                        .filter(|tx| match ff.as_str() {
+                            "" => true,
+                            "shared" => tx.for_user.is_none(),
+                            id => tx.for_user.map(|u| u.to_string()).as_deref() == Some(id),
                         })
                         .collect();
                     let count = txs.len();
@@ -87,7 +87,7 @@ pub fn Transactions() -> Element {
                                         class: "input-std input-std--compact tx-filter",
                                         "aria-label": l.t("Paid by", "Betalat av"),
                                         onchange: move |e| payer_filter.set(e.value()),
-                                        option { value: "", selected: pf.is_empty(), {l.t("Everyone", "Alla")} }
+                                        option { value: "", selected: pf.is_empty(), {l.t("Paid by anyone", "Betalat av alla")} }
                                         for m in members.iter() {
                                             option { value: "{m.id}", selected: pf == m.id.to_string(), "{m.short_name()}" }
                                         }
@@ -95,11 +95,13 @@ pub fn Transactions() -> Element {
                                     }
                                     select {
                                         class: "input-std input-std--compact tx-filter",
-                                        "aria-label": l.t("Shared or personal", "Gemensamt eller privat"),
-                                        onchange: move |e| shared_filter.set(e.value()),
-                                        option { value: "", selected: sf.is_empty(), {l.t("Shared & personal", "Gemensamt & privat")} }
-                                        option { value: "shared", selected: sf == "shared", {l.t("Shared", "Gemensamt")} }
-                                        option { value: "personal", selected: sf == "personal", {l.t("Personal", "Privat")} }
+                                        "aria-label": l.t("For whom", "För vem"),
+                                        onchange: move |e| for_filter.set(e.value()),
+                                        option { value: "", selected: ff.is_empty(), {l.t("For anyone", "För alla")} }
+                                        option { value: "shared", selected: ff == "shared", {l.t("Shared", "Gemensamt")} }
+                                        for m in members.iter() {
+                                            option { value: "{m.id}", selected: ff == m.id.to_string(), {l.s(format!("For {}", m.short_name()), format!("För {}", m.short_name()))} }
+                                        }
                                     }
                                 }
                                 span { class: "tx-panel__count",

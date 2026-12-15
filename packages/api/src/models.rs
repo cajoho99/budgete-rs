@@ -55,13 +55,13 @@ pub struct Transaction {
     /// Display name of `paid_by`.
     #[serde(default)]
     pub paid_by_name: Option<String>,
-    /// A shared household expense (`true`) or a personal one.
-    #[serde(default = "default_true")]
-    pub shared: bool,
-}
-
-fn default_true() -> bool {
-    true
+    /// Who the purchase was for: `None` = shared by the household, otherwise
+    /// the member (e.g. one person's hobby). Independent of who paid.
+    #[serde(default)]
+    pub for_user: Option<Uuid>,
+    /// Display name of `for_user`.
+    #[serde(default)]
+    pub for_user_name: Option<String>,
 }
 
 impl Transaction {
@@ -110,16 +110,16 @@ pub struct UpdateTransactionRequest {
     pub amount: Option<Decimal>,
     pub currency: Option<String>,
     pub source: Option<String>,
-    /// Change who paid and whether it was shared (`None` = leave as is).
+    /// Change who paid and who it was for (`None` = leave as is).
     #[serde(default)]
     pub payer: Option<PayerUpdate>,
 }
 
-/// Who paid for a purchase and whether it was a shared expense.
+/// Who paid for a purchase, and who it was for (`None` = shared).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PayerUpdate {
     pub paid_by: Option<Uuid>,
-    pub shared: bool,
+    pub for_user: Option<Uuid>,
 }
 
 /// Request to create one transaction manually from the upload page.
@@ -132,6 +132,9 @@ pub struct CreateTransactionRequest {
     pub amount: Decimal,
     pub currency: String,
     pub source: String,
+    /// Who paid; `None` = whoever enters it.
+    #[serde(default)]
+    pub paid_by: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -388,4 +391,16 @@ pub struct WalletToken {
 pub struct SplitPart {
     pub category_id: Uuid,
     pub amount: Decimal,
+}
+
+/// Net spending in one top-level category for one "for whom" (per-person view).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PersonSpend {
+    pub category_id: Uuid,
+    pub category_name: String,
+    pub category_color: String,
+    /// `None` = shared by the household.
+    pub for_user: Option<Uuid>,
+    /// Net money out (purchases minus refunds).
+    pub spent: Decimal,
 }

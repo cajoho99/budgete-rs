@@ -124,3 +124,63 @@ pub async fn get_spending_over_time(
         })
         .collect())
 }
+
+/// Net spending per top-level category and "for whom" (shared or a member)
+/// in a date range, optionally scoped to a project. Only categories that
+/// count in the budget are included.
+#[server]
+pub async fn get_spending_by_person(
+    date_from: NaiveDate,
+    date_to: NaiveDate,
+    group_id: Option<Uuid>,
+) -> Result<Vec<crate::models::PersonSpend>, ServerFnError> {
+    let household_id = current_household_id().await?;
+    let rows: Vec<(Uuid, String, String, Option<Uuid>, rust_decimal::Decimal)> = sqlx::query_as(
+        r#"
+        SELECT
+            COALESCE(p.id, c.id)       AS top_id,
+            COALESCE(p.name, c.name)   AS top_name,
+            COALESCE(p.color, c.color) AS top_color,
+            t.for_user,
+            -SUM(t.amount)             AS spent
+        FROM transactions t
+        JOIN categories c ON t.category_id = c.id
+        LEFT JOIN categories p ON c.parent_id = p.id
+        WHERE t.household_id = $1
+          AND t.date >= $2
+          AND t.date <= $3
+          AND t.is_pending = false
+          AND c.ignored = false
+          AND COALESCE(p.ignored, false) = false
+          AND ($4::uuid IS NULL OR EXISTS (
+                SELECT 1 FROM transaction_groups tg
+                WHERE tg.transaction_id = t.id AND tg.group_id = $4
+              ))
+        GROUP BY 1, 2, 3, 4
+        HAVING -SUM(t.amount) > 0
+        ORDER BY 2
+        "#,
+    )
+    .bind(household_id)
+    .bind(date_from)
+    .bind(date_to)
+    .bind(group_id)
+    .fetch_all(pool())
+    .await
+    .map_err(|e| ServerFnError::new(e.to_string()))?;
+
+    Ok(rows
+        .into_iter()
+        .map(
+            |(category_id, category_name, category_color, for_user, spent)| {
+                crate::models::PersonSpend {
+                    category_id,
+                    category_name,
+                    category_color,
+                    for_user,
+                    spent,
+                }
+            },
+        )
+        .collect())
+}

@@ -304,7 +304,6 @@ pub async fn import_csv(
     source: ImportSource,
     content: String,
     paid_by: Option<uuid::Uuid>,
-    shared: bool,
 ) -> Result<ImportResult, ServerFnError> {
     let household_id = current_household_id().await?;
     if let Some(user) = paid_by {
@@ -357,8 +356,8 @@ pub async fn import_csv(
 
         let result = sqlx::query(
             r#"
-            INSERT INTO transactions (date, description, amount, source, currency, dedup_hash, is_pending, household_id, paid_by, shared)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            INSERT INTO transactions (date, description, amount, source, currency, dedup_hash, is_pending, household_id, paid_by)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             ON CONFLICT (household_id, dedup_hash) DO NOTHING
             "#,
         )
@@ -371,7 +370,6 @@ pub async fn import_csv(
         .bind(row.is_pending)
         .bind(household_id)
         .bind(paid_by)
-        .bind(shared)
         .execute(db)
         .await
         .map_err(|e| ServerFnError::new(e.to_string()))?;
@@ -436,6 +434,14 @@ pub async fn create_transaction(
     let household_id = current_household_id().await?;
     let req = normalize_create_request(req);
     validate_create_request(&req).map_err(ServerFnError::new)?;
+    // Who paid: as chosen in the form, else whoever enters it.
+    let payer = match req.paid_by {
+        Some(user) => {
+            ensure_member(household_id, user).await?;
+            Some(user)
+        }
+        None => me_as_payer(household_id).await,
+    };
 
     let db = pool();
     let is_pending = req.date.is_none();
@@ -457,7 +463,8 @@ pub async fn create_transaction(
             split_of,
             paid_by,
             NULL::text AS paid_by_name,
-            shared,
+            for_user,
+            NULL::text AS for_user_name,
             category_id,
             NULL::text AS category_name,
             NULL::text AS category_color,
@@ -473,7 +480,7 @@ pub async fn create_transaction(
     .bind(&dedup_hash)
     .bind(is_pending)
     .bind(household_id)
-    .bind(me_as_payer(household_id).await)
+    .bind(payer)
     .fetch_one(db)
     .await
     .map_err(|e| {
@@ -500,7 +507,7 @@ pub async fn create_transactions_bulk(
     let mut imported: u32 = 0;
     let mut skipped: u32 = 0;
     let mut pending: u32 = 0;
-    let payer = me_as_payer(household_id).await;
+    let me = me_as_payer(household_id).await;
 
     for mut req in reqs {
         req = normalize_create_request(req);
@@ -508,6 +515,10 @@ pub async fn create_transactions_bulk(
             skipped += 1;
             continue;
         }
+        let payer = match req.paid_by {
+            Some(user) if ensure_member(household_id, user).await.is_ok() => Some(user),
+            _ => me,
+        };
 
         let is_pending = req.date.is_none();
         let dedup_hash = compute_dedup_hash(&req.source, req.date, &req.description, req.amount);
@@ -571,7 +582,8 @@ pub async fn get_transactions(
             t.split_of,
             t.paid_by,
             pu.name AS paid_by_name,
-            t.shared,
+            t.for_user,
+            fu.name AS for_user_name,
             t.category_id,
             c.name     AS category_name,
             c.color    AS category_color,
@@ -580,6 +592,7 @@ pub async fn get_transactions(
         FROM transactions t
         LEFT JOIN categories c ON c.id = t.category_id
         LEFT JOIN users pu ON pu.id = t.paid_by
+        LEFT JOIN users fu ON fu.id = t.for_user
         WHERE t.household_id = $1
             AND ($2::boolean = false OR t.category_id IS NULL)
             AND ($3::uuid IS NULL OR t.category_id = $3)
@@ -630,7 +643,8 @@ pub async fn update_transaction(
             t.split_of,
             t.paid_by,
             pu.name AS paid_by_name,
-            t.shared,
+            t.for_user,
+            fu.name AS for_user_name,
             t.category_id,
             c.name     AS category_name,
             c.color    AS category_color,
@@ -639,6 +653,7 @@ pub async fn update_transaction(
         FROM transactions t
         LEFT JOIN categories c ON c.id = t.category_id
         LEFT JOIN users pu ON pu.id = t.paid_by
+        LEFT JOIN users fu ON fu.id = t.for_user
         WHERE t.id = $1 AND t.household_id = $2
         "#,
     )
@@ -671,14 +686,14 @@ pub async fn update_transaction(
     let new_dedup_hash = compute_dedup_hash(&new_source, new_date, &new_description, new_amount);
 
     if let Some(payer) = &req.payer {
-        if let Some(user) = payer.paid_by {
+        for user in [payer.paid_by, payer.for_user].into_iter().flatten() {
             ensure_member(household_id, user).await?;
         }
         sqlx::query(
-            "UPDATE transactions SET paid_by = $1, shared = $2 WHERE id = $3 AND household_id = $4",
+            "UPDATE transactions SET paid_by = $1, for_user = $2 WHERE id = $3 AND household_id = $4",
         )
         .bind(payer.paid_by)
-        .bind(payer.shared)
+        .bind(payer.for_user)
         .bind(req.id)
         .bind(household_id)
         .execute(db)
@@ -708,7 +723,8 @@ pub async fn update_transaction(
             split_of,
             paid_by,
             NULL::text AS paid_by_name,
-            shared,
+            for_user,
+            NULL::text AS for_user_name,
             category_id,
             NULL::text AS category_name,
             NULL::text AS category_color,
@@ -736,6 +752,27 @@ pub async fn update_transaction(
     })?;
 
     Ok(updated.into())
+}
+
+/// Set who a purchase was for (`None` = shared by the household). Used when
+/// sorting, next to choosing the category.
+#[server]
+pub async fn set_for_user(
+    id: uuid::Uuid,
+    for_user: Option<uuid::Uuid>,
+) -> Result<(), ServerFnError> {
+    let household_id = current_household_id().await?;
+    if let Some(user) = for_user {
+        ensure_member(household_id, user).await?;
+    }
+    sqlx::query("UPDATE transactions SET for_user = $1 WHERE id = $2 AND household_id = $3")
+        .bind(for_user)
+        .bind(id)
+        .bind(household_id)
+        .execute(pool())
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+    Ok(())
 }
 
 /// Delete a transaction that belongs to the current household.
@@ -825,7 +862,8 @@ pub async fn get_queue_state(
             t.split_of,
             t.paid_by,
             pu.name AS paid_by_name,
-            t.shared,
+            t.for_user,
+            fu.name AS for_user_name,
             t.category_id,
             c.name     AS category_name,
             c.color    AS category_color,
@@ -834,6 +872,7 @@ pub async fn get_queue_state(
         FROM transactions t
         LEFT JOIN categories c ON c.id = t.category_id
         LEFT JOIN users pu ON pu.id = t.paid_by
+        LEFT JOIN users fu ON fu.id = t.for_user
         WHERE t.household_id = $1 AND t.category_id IS NULL AND t.is_pending = false
           AND ($3::uuid IS NULL OR t.paid_by = $3)
         ORDER BY (t.id = $2) DESC NULLS LAST, t.date ASC NULLS LAST, t.created_at ASC

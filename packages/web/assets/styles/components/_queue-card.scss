@@ -180,3 +180,36 @@
     min-width: 64px;
   }
 }
+
+// "For whom?" choice on the sort card: Shared / each member.
+.for-whom {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px;
+  margin-bottom: 22px;
+  background: var(--bg-card-alt);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+
+  &__btn {
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+
+    &--active {
+      background: var(--lilac);
+      color: #4f3a57;
+      box-shadow: 0 2px 5px #4f3a5726;
+    }
+  }
+}
+
+[data-theme="dark"] .for-whom__btn--active {
+  color: #eadcf0;
+}

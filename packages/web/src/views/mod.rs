@@ -6,6 +6,7 @@ mod helpers;
 mod household_settings;
 mod household_setup;
 mod login;
+mod per_person;
 mod projects;
 mod split;
 mod transactions;

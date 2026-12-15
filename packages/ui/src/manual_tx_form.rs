@@ -35,6 +35,10 @@ pub fn ManualTransactionForm(
     let l = use_lang();
     let mut state = use_signal(|| initial.clone());
     let mut error: Signal<Option<String>> = use_signal(|| None);
+    // Who paid: `None` until changed = whoever enters it.
+    let members = crate::use_members();
+    let mut paid_by: Signal<Option<uuid::Uuid>> = use_signal(|| None);
+    let chosen_payer = paid_by().or_else(|| members.iter().find(|m| m.is_me).map(|m| m.id));
 
     let submit = move |_| {
         error.set(None);
@@ -108,6 +112,7 @@ pub fn ManualTransactionForm(
             amount: parsed_amount,
             currency,
             source,
+            paid_by: paid_by(),
         });
 
         // Reset after successful submit.
@@ -185,6 +190,19 @@ pub fn ManualTransactionForm(
                         disabled: loading,
                         value: state().source,
                         oninput: move |e| { state.write().source = e.value(); },
+                    }
+                }
+            }
+            if members.len() > 1 {
+                div { class: "form-field",
+                    label { class: "form-label", {l.t("Paid by", "Betalat av")} }
+                    select {
+                        class: "input-std input-std--full",
+                        disabled: loading,
+                        onchange: move |e| paid_by.set(uuid::Uuid::parse_str(&e.value()).ok()),
+                        for m in members.iter() {
+                            option { value: "{m.id}", selected: chosen_payer == Some(m.id), "{m.short_name()}" }
+                        }
                     }
                 }
             }

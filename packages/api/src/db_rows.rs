@@ -60,7 +60,8 @@ pub(crate) struct TransactionRow {
     pub split_of: Option<uuid::Uuid>,
     pub paid_by: Option<uuid::Uuid>,
     pub paid_by_name: Option<String>,
-    pub shared: bool,
+    pub for_user: Option<uuid::Uuid>,
+    pub for_user_name: Option<String>,
     pub category_id: Option<uuid::Uuid>,
     pub category_name: Option<String>,
     pub category_color: Option<String>,
@@ -90,7 +91,8 @@ impl From<TransactionRow> for Transaction {
             split_of: r.split_of,
             paid_by: r.paid_by,
             paid_by_name: r.paid_by_name,
-            shared: r.shared,
+            for_user: r.for_user,
+            for_user_name: r.for_user_name,
         }
     }
 }

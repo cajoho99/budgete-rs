@@ -124,6 +124,7 @@ pub fn BulkTransactionForm(
                 amount,
                 currency,
                 source,
+                paid_by: None,
             });
         }
 

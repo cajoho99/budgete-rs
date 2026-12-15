@@ -343,6 +343,7 @@ fn parse_line(
         amount,
         currency,
         source,
+        paid_by: None,
     })
 }
 

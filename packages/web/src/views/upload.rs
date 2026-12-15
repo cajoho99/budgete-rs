@@ -31,12 +31,11 @@ pub fn Upload() -> Element {
     let mut loading = use_signal(|| false);
     let mut loading_msg: Signal<&'static str> = use_signal(|| "");
     let mut active_tab = use_signal(|| ManualTab::Single);
-    // Whose card/account the file is from (defaults to you) and whether the
-    // purchases are shared household expenses.
+    // Whose card/account the file is from (defaults to you). Who each
+    // purchase was *for* is chosen when sorting.
     let members = ui::use_members();
     let me = members.iter().find(|m| m.is_me).map(|m| m.id);
     let mut paid_by: Signal<Option<Option<uuid::Uuid>>> = use_signal(|| None);
-    let mut shared = use_signal(|| true);
     let chosen_payer = paid_by().unwrap_or(me);
 
     // When the source dropdown changes, update the source and re-run the preview
@@ -132,7 +131,7 @@ pub fn Upload() -> Element {
         manual_result.set(None);
         loading.set(true);
         loading_msg.set(l.t("Adding…", "Lägger till…"));
-        match import_csv(source(), content, chosen_payer, shared()).await {
+        match import_csv(source(), content, chosen_payer).await {
             Ok(r) => result.set(Some(r)),
             Err(e) => error.set(Some(e.to_string())),
         }
@@ -224,14 +223,6 @@ pub fn Upload() -> Element {
                                 }
                                 option { value: "", selected: chosen_payer.is_none(), {l.t("Don't know / mixed", "Vet inte / blandat")} }
                             }
-                        }
-                        label { class: "checkbox-row",
-                            input {
-                                r#type: "checkbox",
-                                checked: shared(),
-                                onchange: move |e| shared.set(e.checked()),
-                            }
-                            span { {l.t("Shared purchases (untick for personal)", "Gemensamma köp (bocka ur för privata)")} }
                         }
                     }
                 }

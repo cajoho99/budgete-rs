@@ -149,12 +149,16 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
 
     let mut splitting = use_signal(|| None::<api::models::Transaction>);
 
-    let on_classify = move |(tx, cat): (api::models::Transaction, Category)| async move {
-        let tx_id = tx.id;
-        let _ = classify_transaction(tx_id, Some(cat.id)).await;
-        last_classified.set(Some(tx_id));
-        queue_res.restart();
-    };
+    let on_classify =
+        move |(tx, cat, for_whom): (api::models::Transaction, Category, Option<Uuid>)| async move {
+            let tx_id = tx.id;
+            let _ = classify_transaction(tx_id, Some(cat.id)).await;
+            if for_whom != tx.for_user {
+                let _ = api::set_for_user(tx_id, for_whom).await;
+            }
+            last_classified.set(Some(tx_id));
+            queue_res.restart();
+        };
 
     let on_undo = move |_| async move {
         if let Some(tx_id) = last_classified() {
@@ -246,6 +250,8 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
                                 rsx! {
                                     if let Some(tx) = state.next {
                                         TransactionQueueCard {
+                                            // A fresh card (and "for whom" choice) per purchase.
+                                            key: "{tx.id}",
                                             transaction: tx,
                                             categories: categories.clone(),
                                             suggested_category: state.suggested_category,

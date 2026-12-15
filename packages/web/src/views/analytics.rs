@@ -133,6 +133,13 @@ pub fn Analytics() -> Element {
         async move { get_spending_by_category(from, to, gid).await }
     });
 
+    let person_res = use_resource(move || {
+        let from = date_from();
+        let to = date_to();
+        let gid = selected_group();
+        async move { api::get_spending_by_person(from, to, gid).await }
+    });
+
     let over_time_res = use_resource(move || {
         let from = date_from();
         let to = date_to();
@@ -728,6 +735,11 @@ pub fn Analytics() -> Element {
                     }
                 },
             }
+            }
+
+            // --- Per person (who it was for) ---
+            if let Some(Ok(rows)) = person_res() {
+                super::per_person::PerPersonPanel { rows }
             }
 
             // --- Transaction drill-down ---
