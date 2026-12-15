@@ -50,8 +50,11 @@ pub async fn split_transaction(id: Uuid, parts: Vec<SplitPart>) -> Result<(), Se
         bool,
         String,
         Option<Uuid>,
+        Option<Uuid>,
+        bool,
     )> = sqlx::query_as(
-        "SELECT amount, date, description, source, currency, is_pending, dedup_hash, split_of \
+        "SELECT amount, date, description, source, currency, is_pending, dedup_hash, split_of, \
+                paid_by, shared \
          FROM transactions WHERE id = $1 AND household_id = $2 FOR UPDATE",
     )
     .bind(id)
@@ -59,8 +62,18 @@ pub async fn split_transaction(id: Uuid, parts: Vec<SplitPart>) -> Result<(), Se
     .fetch_optional(&mut *tx)
     .await
     .map_err(db_err)?;
-    let Some((amount, date, description, source, currency, is_pending, dedup_hash, split_of)) =
-        parent
+    let Some((
+        amount,
+        date,
+        description,
+        source,
+        currency,
+        is_pending,
+        dedup_hash,
+        split_of,
+        paid_by,
+        shared,
+    )) = parent
     else {
         return Err(ServerFnError::new("Purchase not found"));
     };
@@ -91,8 +104,8 @@ pub async fn split_transaction(id: Uuid, parts: Vec<SplitPart>) -> Result<(), Se
         sqlx::query(
             "INSERT INTO transactions \
              (date, description, amount, source, currency, dedup_hash, is_pending, \
-              category_id, household_id, split_of) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+              category_id, household_id, split_of, paid_by, shared) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         )
         .bind(date)
         .bind(&description)
@@ -104,6 +117,8 @@ pub async fn split_transaction(id: Uuid, parts: Vec<SplitPart>) -> Result<(), Se
         .bind(part.category_id)
         .bind(household_id)
         .bind(id)
+        .bind(paid_by)
+        .bind(shared)
         .execute(&mut *tx)
         .await
         .map_err(db_err)?;

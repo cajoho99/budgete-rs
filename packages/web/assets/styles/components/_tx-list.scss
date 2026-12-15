@@ -2,7 +2,7 @@
 // Grid column template shared by header and every data row.
 // The last column is the "amount cell" which holds amount + optional kebab menu.
 
-$tx-cols: 90px minmax(0, 1fr) 72px 160px 156px;
+$tx-cols: 90px minmax(0, 1fr) 112px 160px 156px;
 $tx-cols-tablet: 85px minmax(0, 1fr) 140px 150px; // drops the 72px source column
 $tx-cols-mobile: 75px minmax(0, 1fr) auto;
 
@@ -439,4 +439,55 @@ $tx-cols-mobile: 75px minmax(0, 1fr) auto;
 
 .queue-card__split {
   margin: -16px 0 22px;
+}
+
+// Who paid (initial) next to the source, and the "personal" tag.
+.tx-row__who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tx-row__payer {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--pink);
+  color: var(--pink-ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tx-row__private {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--butter);
+  color: var(--butter-ink);
+  font-size: 11px;
+  font-weight: 650;
+  vertical-align: 1px;
+}
+
+.tx-filter {
+  width: auto;
+  min-height: 30px;
+  font-size: 13px;
+}
+
+.tx-modal__shared {
+  margin: 0 0 4px;
+  align-self: flex-end;
+}
+
+@media (max-width: 640px) {
+  // The source column (with the payer initial) is hidden on phones; the
+  // filters still work there.
+  .tx-filter {
+    max-width: 120px;
+  }
 }

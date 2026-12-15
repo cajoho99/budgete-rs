@@ -26,7 +26,28 @@ pub fn SortPurchase(id: String) -> Element {
 fn ClassifyView(focus: Option<Uuid>) -> Element {
     let l = use_lang();
     let mut categories_res = use_resource(list_categories);
-    let mut queue_res = use_resource(move || get_queue_state(focus));
+    // "Only my purchases" (remembered on this device).
+    let mut only_mine = use_signal(|| false);
+    use_effect(move || {
+        spawn(async move {
+            if let Ok(v) = document::eval(
+                "try { return localStorage.getItem('budgete.sort.onlyMine') === '1'; } catch (e) { return false; }",
+            )
+            .join::<bool>()
+            .await
+            {
+                only_mine.set(v);
+            }
+        });
+    });
+    let mut set_only_mine = move |v: bool| {
+        only_mine.set(v);
+        let _ = document::eval(&format!(
+            "try {{ localStorage.setItem('budgete.sort.onlyMine', '{}'); }} catch (e) {{}}",
+            if v { "1" } else { "0" }
+        ));
+    };
+    let mut queue_res = use_resource(move || get_queue_state(focus, only_mine()));
 
     // ── Inline-edit state ─────────────────────────────────────────────────
     let mut editing_id: Signal<Option<Uuid>> = use_signal(|| None);
@@ -173,6 +194,20 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
                     "Tell the app what each purchase was for – one at a time. It learns and starts suggesting.",
                     "Berätta vad varje köp var för något – ett i taget. Appen lär sig och börjar föreslå.",
                 ),
+                div { class: "mine-toggle", role: "group", "aria-label": l.t("Whose purchases", "Vems köp"),
+                    button {
+                        class: if !only_mine() { "mine-toggle__btn mine-toggle__btn--active" } else { "mine-toggle__btn" },
+                        "aria-pressed": "{!only_mine()}",
+                        onclick: move |_| set_only_mine(false),
+                        {l.t("Everyone's", "Allas")}
+                    }
+                    button {
+                        class: if only_mine() { "mine-toggle__btn mine-toggle__btn--active" } else { "mine-toggle__btn" },
+                        "aria-pressed": "{only_mine()}",
+                        onclick: move |_| set_only_mine(true),
+                        {l.t("Only mine", "Bara mina")}
+                    }
+                }
                 if last_classified().is_some() {
                     button { onclick: on_undo, class: "btn-undo",
                         "↩ "

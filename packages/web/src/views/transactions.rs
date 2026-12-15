@@ -15,6 +15,11 @@ pub fn Transactions() -> Element {
         use_resource(|| async { get_transactions(TransactionFilter::default()).await });
     let mut categories_res = use_resource(list_categories);
     let mut splitting = use_signal(|| None::<Transaction>);
+    // Filters: who paid ("" = everyone, "none" = unknown, or a user id) and
+    // shared/personal ("" = both, "shared", "personal").
+    let mut payer_filter = use_signal(String::new);
+    let mut shared_filter = use_signal(String::new);
+    let members = ui::use_members();
 
     let categories: Vec<Category> = categories_res().and_then(|r| r.ok()).unwrap_or_default();
 
@@ -53,9 +58,21 @@ pub fn Transactions() -> Element {
                 None => rsx! { p { class: "empty-state", {l.t("Loading…", "Laddar…")} } },
                 Some(Err(e)) => rsx! { p { class: "text-error", "{l.t(\"Error\", \"Fel\")}: {e}" } },
                 Some(Ok(all_txs)) => {
+                    let pf = payer_filter();
+                    let sf = shared_filter();
                     let txs: Vec<Transaction> = all_txs
                         .into_iter()
                         .filter(|tx| !tx.is_pending)
+                        .filter(|tx| match pf.as_str() {
+                            "" => true,
+                            "none" => tx.paid_by.is_none(),
+                            id => tx.paid_by.map(|u| u.to_string()).as_deref() == Some(id),
+                        })
+                        .filter(|tx| match sf.as_str() {
+                            "shared" => tx.shared,
+                            "personal" => !tx.shared,
+                            _ => true,
+                        })
                         .collect();
                     let count = txs.len();
                     rsx! {
@@ -65,6 +82,26 @@ pub fn Transactions() -> Element {
                             tone: Tone::Ice,
                             class: "panel--flush tx-panel",
                             actions: rsx! {
+                                if !members.is_empty() {
+                                    select {
+                                        class: "input-std input-std--compact tx-filter",
+                                        "aria-label": l.t("Paid by", "Betalat av"),
+                                        onchange: move |e| payer_filter.set(e.value()),
+                                        option { value: "", selected: pf.is_empty(), {l.t("Everyone", "Alla")} }
+                                        for m in members.iter() {
+                                            option { value: "{m.id}", selected: pf == m.id.to_string(), "{m.short_name()}" }
+                                        }
+                                        option { value: "none", selected: pf == "none", {l.t("Unknown", "Okänt")} }
+                                    }
+                                    select {
+                                        class: "input-std input-std--compact tx-filter",
+                                        "aria-label": l.t("Shared or personal", "Gemensamt eller privat"),
+                                        onchange: move |e| shared_filter.set(e.value()),
+                                        option { value: "", selected: sf.is_empty(), {l.t("Shared & personal", "Gemensamt & privat")} }
+                                        option { value: "shared", selected: sf == "shared", {l.t("Shared", "Gemensamt")} }
+                                        option { value: "personal", selected: sf == "personal", {l.t("Personal", "Privat")} }
+                                    }
+                                }
                                 span { class: "tx-panel__count",
                                     {l.s(format!("{count} in total"), format!("{count} totalt"))}
                                 }

@@ -244,3 +244,20 @@
   color: var(--butter-ink);
   font-weight: 600;
 }
+
+// Whose card/account + shared, under the file fields.
+.upload-owner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
+  margin-top: 12px;
+
+  .checkbox-row {
+    margin: 0 0 10px;
+  }
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

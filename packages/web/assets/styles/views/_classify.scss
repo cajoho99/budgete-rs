@@ -247,3 +247,30 @@
     // colour is set inline (dynamic)
   }
 }
+
+// "Everyone's / Only mine" segmented toggle in the page header.
+.mine-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 4px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+
+  &__btn {
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+
+    &--active {
+      background: var(--accent);
+      color: var(--accent-text);
+      box-shadow: 0 2px 5px #43563733;
+    }
+  }
+}

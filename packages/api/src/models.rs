@@ -49,6 +49,19 @@ pub struct Transaction {
     /// Set when this row is a part split off another purchase.
     #[serde(default)]
     pub split_of: Option<Uuid>,
+    /// The household member who paid (whose card or account); `None` = unknown.
+    #[serde(default)]
+    pub paid_by: Option<Uuid>,
+    /// Display name of `paid_by`.
+    #[serde(default)]
+    pub paid_by_name: Option<String>,
+    /// A shared household expense (`true`) or a personal one.
+    #[serde(default = "default_true")]
+    pub shared: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Transaction {
@@ -97,6 +110,16 @@ pub struct UpdateTransactionRequest {
     pub amount: Option<Decimal>,
     pub currency: Option<String>,
     pub source: Option<String>,
+    /// Change who paid and whether it was shared (`None` = leave as is).
+    #[serde(default)]
+    pub payer: Option<PayerUpdate>,
+}
+
+/// Who paid for a purchase and whether it was a shared expense.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PayerUpdate {
+    pub paid_by: Option<Uuid>,
+    pub shared: bool,
 }
 
 /// Request to create one transaction manually from the upload page.
@@ -167,8 +190,32 @@ pub struct QueueState {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct HouseholdMember {
+    #[serde(default)]
+    pub id: Uuid,
     pub name: Option<String>,
     pub email: Option<String>,
+    /// Whether this member is the signed-in user.
+    #[serde(default)]
+    pub is_me: bool,
+}
+
+impl HouseholdMember {
+    /// A short, friendly name: the first name, else the part of the e-mail
+    /// before "@", else "?".
+    pub fn short_name(&self) -> String {
+        self.name
+            .as_deref()
+            .and_then(|n| n.split_whitespace().next())
+            .map(str::to_string)
+            .or_else(|| {
+                self.email
+                    .as_deref()
+                    .and_then(|e| e.split('@').next())
+                    .map(str::to_string)
+            })
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "?".to_string())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

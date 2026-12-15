@@ -165,6 +165,15 @@ fn AppLayout() -> Element {
     let mut lang = use_context::<Signal<ui::Lang>>();
     let l = lang();
 
+    // Household members for "who paid", available to every page.
+    let mut members: ui::MembersContext = use_context_provider(|| Signal::new(Vec::new()));
+    let household = use_resource(api::get_household_info);
+    use_effect(move || {
+        if let Some(Ok(info)) = household() {
+            members.set(info.members);
+        }
+    });
+
     rsx! {
         div { class: "app-shell",
             ui::Navbar {

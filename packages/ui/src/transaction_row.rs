@@ -32,6 +32,9 @@ struct EditForm {
     amount: String,
     currency: String,
     source: String,
+    /// Payer's user id as a string ("" = unknown).
+    paid_by: String,
+    shared: bool,
     error: String,
 }
 
@@ -43,6 +46,8 @@ impl EditForm {
             amount: tx.amount.to_string(),
             currency: tx.currency.clone(),
             source: tx.source.clone(),
+            paid_by: tx.paid_by.map(|u| u.to_string()).unwrap_or_default(),
+            shared: tx.shared,
             error: String::new(),
         }
     }
@@ -56,6 +61,8 @@ fn EditModal(
 ) -> Element {
     let mut form = use_signal(|| EditForm::from_tx(&transaction));
     let l = use_lang();
+    let members = crate::use_members();
+    let original_payer = (transaction.paid_by, transaction.shared);
 
     let tx_id = transaction.id;
 
@@ -123,6 +130,34 @@ fn EditModal(
                     }
                 }
 
+                if !members.is_empty() {
+                    div { class: "form-row form-row--center",
+                        div { class: "form-field",
+                            label { class: "form-label", {l.t("Paid by", "Betalat av")} }
+                            select {
+                                class: "input-std",
+                                onchange: move |e| form.write().paid_by = e.value(),
+                                option { value: "", selected: form.read().paid_by.is_empty(), {l.t("Unknown", "Okänt")} }
+                                for m in members.iter() {
+                                    option {
+                                        value: "{m.id}",
+                                        selected: form.read().paid_by == m.id.to_string(),
+                                        "{m.short_name()}"
+                                    }
+                                }
+                            }
+                        }
+                        label { class: "checkbox-row tx-modal__shared",
+                            input {
+                                r#type: "checkbox",
+                                checked: form.read().shared,
+                                onchange: move |e| form.write().shared = e.checked(),
+                            }
+                            span { {l.t("Shared purchase", "Gemensamt köp")} }
+                        }
+                    }
+                }
+
                 if !form.read().error.is_empty() {
                     p { class: "form-error", "{form.read().error}" }
                 }
@@ -162,6 +197,12 @@ fn EditModal(
                                         amount: Some(amount),
                                         currency: Some(f.currency),
                                         source: Some(f.source),
+                                        payer: {
+                                            let paid_by = uuid::Uuid::parse_str(&f.paid_by).ok();
+                                            (( paid_by, f.shared) != original_payer).then_some(
+                                                api::models::PayerUpdate { paid_by, shared: f.shared },
+                                            )
+                                        },
                                     });
                                 }
                             }
@@ -210,12 +251,20 @@ pub fn TransactionRow(
                 if transaction.split_of.is_some() {
                     span { class: "tx-row__part", {l.t("part", "del")} }
                 }
+                if !transaction.shared {
+                    span { class: "tx-row__private", {l.t("personal", "privat")} }
+                }
             }
 
             // Source badge
-            span { class: if transaction.source == api::wallet::WALLET_SOURCE { "tx-row__source tx-row__source--live" } else { "tx-row__source" },
+            span { class: "tx-row__who",
+                if let Some(name) = transaction.paid_by_name.as_deref().and_then(|n| n.split_whitespace().next()) {
+                    span { class: "tx-row__payer", title: "{name}", "{crate::initial(name)}" }
+                }
+                span { class: if transaction.source == api::wallet::WALLET_SOURCE { "tx-row__source tx-row__source--live" } else { "tx-row__source" },
                 title: if transaction.source == api::wallet::WALLET_SOURCE { l.t("Added live with Apple Pay – confirmed when the bank file is uploaded", "Tillagd direkt med Apple Pay – bekräftas när bankfilen laddas upp") } else { "" },
-                {crate::format::source_label(l, &transaction.source)}
+                {if transaction.source == api::wallet::WALLET_SOURCE { "Apple Pay".to_string() } else { crate::format::source_label(l, &transaction.source) }}
+            }
             }
 
             // Category badge / classify dropdown

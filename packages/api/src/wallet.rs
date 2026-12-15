@@ -144,12 +144,12 @@ mod server {
     /// created from, marking the token as used.
     async fn household_for_token(
         token: &str,
-    ) -> Result<Option<(Uuid, Option<String>)>, sqlx::Error> {
+    ) -> Result<Option<(Uuid, Option<String>, Uuid)>, sqlx::Error> {
         sqlx::query_as(
             "UPDATE api_tokens t SET last_used_at = NOW() \
              FROM users u \
              WHERE t.token_hash = $1 AND u.id = t.user_id AND u.household_id IS NOT NULL \
-             RETURNING u.household_id, t.base_url",
+             RETURNING u.household_id, t.base_url, u.id",
         )
         .bind(hash_token(token))
         .fetch_optional(pool())
@@ -180,7 +180,7 @@ mod server {
                 "Budget: missing or invalid token",
             );
         }
-        let (household_id, base_url) = match household_for_token(token).await {
+        let (household_id, base_url, payer) = match household_for_token(token).await {
             Ok(Some(found)) => found,
             Ok(None) => {
                 return reply(StatusCode::UNAUTHORIZED, false, "Budget: unknown token");
@@ -231,8 +231,8 @@ mod server {
 
         let result: Result<Uuid, sqlx::Error> = sqlx::query_scalar(
             "INSERT INTO transactions \
-             (date, description, amount, source, currency, dedup_hash, is_pending, household_id) \
-             VALUES ($1, $2, $3, $4, 'SEK', $5, false, $6) RETURNING id",
+             (date, description, amount, source, currency, dedup_hash, is_pending, household_id, paid_by) \
+             VALUES ($1, $2, $3, $4, 'SEK', $5, false, $6, $7) RETURNING id",
         )
         .bind(today)
         .bind(&merchant)
@@ -240,6 +240,7 @@ mod server {
         .bind(WALLET_SOURCE)
         .bind(&dedup_hash)
         .bind(household_id)
+        .bind(payer)
         .fetch_one(pool())
         .await;
 

@@ -24,12 +24,14 @@ pub async fn get_household_info() -> Result<HouseholdInfo, ServerFnError> {
     let (household_id, name, invite_code) =
         row.ok_or_else(|| ServerFnError::new("User has no household"))?;
 
-    let members: Vec<(Option<String>, Option<String>)> =
-        sqlx::query_as("SELECT name, email FROM users WHERE household_id = $1 ORDER BY created_at")
-            .bind(household_id)
-            .fetch_all(db)
-            .await
-            .map_err(|e| ServerFnError::new(e.to_string()))?;
+    let me = current_user_id().await.ok();
+    let members: Vec<(uuid::Uuid, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT id, name, email FROM users WHERE household_id = $1 ORDER BY created_at",
+    )
+    .bind(household_id)
+    .fetch_all(db)
+    .await
+    .map_err(|e| ServerFnError::new(e.to_string()))?;
 
     Ok(HouseholdInfo {
         id: household_id,
@@ -37,7 +39,12 @@ pub async fn get_household_info() -> Result<HouseholdInfo, ServerFnError> {
         invite_code,
         members: members
             .into_iter()
-            .map(|(name, email)| HouseholdMember { name, email })
+            .map(|(id, name, email)| HouseholdMember {
+                id,
+                name,
+                email,
+                is_me: me == Some(id),
+            })
             .collect(),
     })
 }
