@@ -206,7 +206,10 @@ pub fn TransactionRow(
             span { class: "tx-row__desc", "{transaction.description}" }
 
             // Source badge
-            span { class: "tx-row__source", "{transaction.source}" }
+            span { class: if transaction.source == api::wallet::WALLET_SOURCE { "tx-row__source tx-row__source--live" } else { "tx-row__source" },
+                title: if transaction.source == api::wallet::WALLET_SOURCE { l.t("Added live with Apple Pay – confirmed when the bank file is uploaded", "Tillagd direkt med Apple Pay – bekräftas när bankfilen laddas upp") } else { "" },
+                {crate::format::source_label(l, &transaction.source)}
+            }
 
             // Category badge / classify dropdown
             if let Some(ref action) = classify_action {

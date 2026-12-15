@@ -302,3 +302,14 @@ $tx-cols-mobile: 75px minmax(0, 1fr) auto;
     }
   }
 }
+
+// Live Apple Pay purchase, not yet confirmed by a bank file.
+.tx-row__source--live {
+  justify-self: start;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ice);
+  color: var(--ice-ink);
+  text-transform: none;
+  font-weight: 650;
+}

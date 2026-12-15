@@ -65,6 +65,12 @@ pub struct ImportResult {
     pub imported: u32,
     pub skipped: u32,
     pub pending: u32,
+    /// Live (Apple Pay) purchases confirmed by a row in this file.
+    #[serde(default)]
+    pub confirmed: u32,
+    /// Live purchases older than a week still not found in any bank file.
+    #[serde(default)]
+    pub unconfirmed: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -304,4 +310,17 @@ pub struct BudgetAmount {
     pub category_id: Uuid,
     pub amount: Decimal,
     pub kind: BudgetKind,
+}
+
+// ---------------------------------------------------------------------------
+// Live Apple Pay purchases
+// ---------------------------------------------------------------------------
+
+/// A personal token for the Wallet Shortcut (the secret itself is never sent back).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WalletToken {
+    pub id: Uuid,
+    pub name: String,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub last_used_at: Option<chrono::DateTime<chrono::Utc>>,
 }

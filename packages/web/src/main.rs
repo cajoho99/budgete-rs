@@ -62,7 +62,10 @@ fn main() {
             .expect("failed to initialise DB pool");
 
         use api::auth::{handlers, middleware::require_auth};
-        use axum::{middleware, routing::get};
+        use axum::{
+            middleware,
+            routing::{get, post},
+        };
 
         // In local mode: ensure the built-in user and household rows exist, skip OAuth routes.
         let router = if api::config::config().local_mode {
@@ -81,6 +84,13 @@ fn main() {
                 .route("/api/auth/callback", get(handlers::callback_handler))
                 .route("/api/auth/logout", get(handlers::logout_handler))
         };
+
+        // Live Apple Pay purchases from the iOS Shortcut (token-authenticated;
+        // `/api/*` is public in the auth middleware).
+        let router = router.route(
+            "/api/wallet/transactions",
+            post(api::wallet::wallet_transaction_handler),
+        );
 
         let router = router.layer(middleware::from_fn(require_auth));
 

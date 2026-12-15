@@ -157,6 +157,8 @@ pub fn HouseholdSettings() -> Element {
                             }
                         }
 
+                        super::apple_pay::ApplePayPanel {}
+
                         Panel {
                             title: l.t("Leave household", "Lämna hushållet"),
                             icon: "logout",

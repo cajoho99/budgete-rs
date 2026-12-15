@@ -45,7 +45,7 @@ pub fn TransactionQueueCard(
         div {
             class: "queue-card",
 
-            p { class: "queue-card__meta", "{date_str} · {transaction.source}" }
+            p { class: "queue-card__meta", "{date_str} · {crate::format::source_label(l, &transaction.source)}" }
             p { class: "queue-card__desc", "{transaction.description}" }
             p { class: "queue-card__amount", style: "color: {amount_color};", "{amount_str}" }
 

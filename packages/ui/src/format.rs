@@ -101,6 +101,16 @@ pub fn fmt_date_lang(date: Option<NaiveDate>, lang: crate::Lang) -> String {
     }
 }
 
+/// Display name for a transaction's source; live Apple Pay purchases read
+/// as such instead of the internal `wallet` code.
+pub fn source_label(lang: crate::Lang, source: &str) -> String {
+    if source == api::wallet::WALLET_SOURCE {
+        lang.t("Apple Pay · live", "Apple Pay · live").to_string()
+    } else {
+        source.to_string()
+    }
+}
+
 /// Returns the CSS color used to render a transaction amount: green for
 /// income (≥ 0), red for expenses (< 0).
 pub fn tx_amount_color(amount: Decimal) -> &'static str {
@@ -133,6 +143,12 @@ mod tests {
     #[test]
     fn fmt_amount_negative_with_thousands() {
         assert_eq!(fmt_amount(dec("-1234.00")), format!("-1{NBSP}234 SEK"));
+    }
+
+    #[test]
+    fn source_labels() {
+        assert_eq!(source_label(crate::Lang::Sv, "wallet"), "Apple Pay · live");
+        assert_eq!(source_label(crate::Lang::En, "nordea"), "nordea");
     }
 
     #[test]

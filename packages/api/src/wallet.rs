@@ -1,0 +1,338 @@
+//! Live Apple Pay purchases from the iOS Shortcuts "Wallet transaction"
+//! automation, and their month-end confirmation against the bank file.
+//!
+//! Flow:
+//! 1. A household member creates a personal token (Household page).
+//! 2. Their Shortcut posts `{ merchant, amount }` to
+//!    `POST /api/wallet/transactions` with `Authorization: Bearer <token>`.
+//! 3. The purchase is stored with `source = "wallet"`: a *preliminary* entry
+//!    that counts in the budget and can be sorted right away.
+//! 4. When a bank file is imported, each bank row first looks for a matching
+//!    preliminary entry (same amount, date within a few days). A match is
+//!    confirmed in place, keeping its category, instead of being inserted twice.
+
+use chrono::NaiveDate;
+use rust_decimal::Decimal;
+use std::str::FromStr;
+
+/// `transactions.source` of a live purchase not yet confirmed by the bank.
+pub const WALLET_SOURCE: &str = "wallet";
+
+/// Prefix that makes tokens easy to recognise (and to grep for in logs).
+pub const TOKEN_PREFIX: &str = "bgt_";
+
+/// How far a bank booking date may be from the Apple Pay date and still match.
+/// Banks book card purchases days later (longer over weekends, holidays and
+/// for hotels or petrol), rarely earlier. The amount must match exactly and the
+/// nearest date wins, so a wide window is safe.
+pub const MATCH_DAYS_BEFORE: i64 = 1;
+pub const MATCH_DAYS_AFTER: i64 = 10;
+
+/// Parse the amount Shortcuts sends, which is a formatted currency string such
+/// as `"123,45 kr"`, `"SEK 1 234,50"`, `"1,234.50"` or a plain number.
+/// Returns the absolute value; purchases are stored as negative amounts.
+pub fn parse_wallet_amount(raw: &str) -> Option<Decimal> {
+    let kept: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == ',' || *c == '.')
+        .collect();
+    if kept.is_empty() {
+        return None;
+    }
+    // The last separator is the decimal one if 1–2 digits follow it;
+    // every other separator groups thousands.
+    let last_sep = kept.rfind([',', '.']);
+    let normalized = match last_sep {
+        Some(i) if (1..=2).contains(&(kept.len() - i - 1)) => {
+            let (int_part, frac) = kept.split_at(i);
+            let int_digits: String = int_part.chars().filter(char::is_ascii_digit).collect();
+            format!(
+                "{}.{}",
+                if int_digits.is_empty() {
+                    "0"
+                } else {
+                    &int_digits
+                },
+                &frac[1..]
+            )
+        }
+        _ => kept.chars().filter(char::is_ascii_digit).collect(),
+    };
+    Decimal::from_str(&normalized)
+        .ok()
+        .map(|d| d.abs().round_dp(2))
+        .filter(|d| !d.is_zero())
+}
+
+/// Whether a bank row dated `bank_date` may be the same purchase as a live
+/// entry dated `wallet_date`.
+pub fn dates_match(wallet_date: NaiveDate, bank_date: NaiveDate) -> bool {
+    let diff = (bank_date - wallet_date).num_days();
+    (-MATCH_DAYS_BEFORE..=MATCH_DAYS_AFTER).contains(&diff)
+}
+
+#[cfg(feature = "server")]
+pub use server::*;
+
+#[cfg(feature = "server")]
+mod server {
+    use super::*;
+    use crate::db::pool;
+    use axum::{
+        http::{header, HeaderMap, StatusCode},
+        response::{IntoResponse, Response},
+        Json,
+    };
+    use serde::Deserialize;
+    use sha2::{Digest, Sha256};
+    use uuid::Uuid;
+
+    /// SHA-256 hex of a token; only this is stored.
+    pub fn hash_token(token: &str) -> String {
+        Sha256::digest(token.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
+
+    /// A new random token (two v4 UUIDs = 244 random bits).
+    pub fn generate_token() -> String {
+        format!(
+            "{TOKEN_PREFIX}{}{}",
+            Uuid::new_v4().simple(),
+            Uuid::new_v4().simple()
+        )
+    }
+
+    /// Body sent by the Shortcut. Every field is optional on purpose: the
+    /// Wallet trigger sometimes passes blanks, and we answer with a readable
+    /// message instead of a parse error.
+    #[derive(Debug, Deserialize, Default)]
+    pub struct WalletPayload {
+        #[serde(default)]
+        pub merchant: Option<String>,
+        #[serde(default)]
+        pub amount: Option<serde_json::Value>,
+        #[serde(default)]
+        pub card: Option<String>,
+        #[serde(default)]
+        pub name: Option<String>,
+    }
+
+    fn reply(status: StatusCode, ok: bool, message: impl Into<String>) -> Response {
+        (
+            status,
+            Json(serde_json::json!({ "ok": ok, "message": message.into() })),
+        )
+            .into_response()
+    }
+
+    /// The household of the user owning `token`, marking the token as used.
+    async fn household_for_token(token: &str) -> Result<Option<Uuid>, sqlx::Error> {
+        sqlx::query_scalar(
+            "UPDATE api_tokens t SET last_used_at = NOW() \
+             FROM users u \
+             WHERE t.token_hash = $1 AND u.id = t.user_id AND u.household_id IS NOT NULL \
+             RETURNING u.household_id",
+        )
+        .bind(hash_token(token))
+        .fetch_optional(pool())
+        .await
+        .map(Option::flatten)
+    }
+
+    /// `POST /api/wallet/transactions`: store one live Apple Pay purchase.
+    /// The JSON reply's `message` is meant to be shown as a notification.
+    pub async fn wallet_transaction_handler(
+        headers: HeaderMap,
+        body: Option<Json<WalletPayload>>,
+    ) -> Response {
+        let token = headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer ").or(Some(v)))
+            .map(str::trim)
+            .unwrap_or_default();
+        if !token.starts_with(TOKEN_PREFIX) {
+            return reply(
+                StatusCode::UNAUTHORIZED,
+                false,
+                "Budget: missing or invalid token",
+            );
+        }
+        let household_id = match household_for_token(token).await {
+            Ok(Some(h)) => h,
+            Ok(None) => {
+                return reply(StatusCode::UNAUTHORIZED, false, "Budget: unknown token");
+            }
+            Err(e) => {
+                tracing::error!("wallet token lookup failed: {e}");
+                return reply(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    false,
+                    "Budget: server error",
+                );
+            }
+        };
+
+        let Json(payload) = body.unwrap_or_default();
+        let raw_amount = match &payload.amount {
+            Some(serde_json::Value::String(s)) => s.clone(),
+            Some(serde_json::Value::Number(n)) => n.to_string(),
+            _ => String::new(),
+        };
+        let Some(amount) = parse_wallet_amount(&raw_amount) else {
+            return reply(
+                StatusCode::BAD_REQUEST,
+                false,
+                format!("Budget: could not read the amount \u{201c}{raw_amount}\u{201d}"),
+            );
+        };
+        let merchant = payload
+            .merchant
+            .as_deref()
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .or(payload
+                .name
+                .as_deref()
+                .map(str::trim)
+                .filter(|n| !n.is_empty()))
+            .unwrap_or("Apple Pay")
+            .to_string();
+        let card = payload.card.unwrap_or_default();
+
+        let today = chrono::Local::now().date_naive();
+        // Unique per purchase: two identical coffees on the same day are two rows.
+        let dedup_hash = hash_token(&format!(
+            "{WALLET_SOURCE}|{}|{merchant}|{amount}|{card}",
+            Uuid::new_v4()
+        ));
+
+        let result = sqlx::query(
+            "INSERT INTO transactions \
+             (date, description, amount, source, currency, dedup_hash, is_pending, household_id) \
+             VALUES ($1, $2, $3, $4, 'SEK', $5, false, $6)",
+        )
+        .bind(today)
+        .bind(&merchant)
+        .bind(-amount)
+        .bind(WALLET_SOURCE)
+        .bind(&dedup_hash)
+        .bind(household_id)
+        .execute(pool())
+        .await;
+
+        match result {
+            Ok(_) => reply(
+                StatusCode::CREATED,
+                true,
+                format!(
+                    "{merchant} – {} kr",
+                    format!("{amount:.2}").replace('.', ",")
+                ),
+            ),
+            Err(e) => {
+                tracing::error!("wallet insert failed: {e}");
+                reply(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    false,
+                    "Budget: could not save",
+                )
+            }
+        }
+    }
+
+    /// Confirm a live purchase with a bank row: if a preliminary entry with the
+    /// same amount and a nearby date exists, give it the bank's date, source and
+    /// dedup hash and return `true`. Its description (the store name Apple Pay
+    /// reported, usually clearer than the bank's text), category and projects
+    /// are kept.
+    pub async fn confirm_with_bank_row(
+        household_id: Uuid,
+        date: NaiveDate,
+        amount: Decimal,
+        source: &str,
+        currency: &str,
+        dedup_hash: &str,
+    ) -> Result<bool, sqlx::Error> {
+        let candidate: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM transactions \
+             WHERE household_id = $1 AND source = $2 AND amount = $3 \
+               AND date BETWEEN $4 - $5::int AND $4 + $6::int \
+             ORDER BY ABS(date - $4), created_at \
+             LIMIT 1",
+        )
+        .bind(household_id)
+        .bind(WALLET_SOURCE)
+        .bind(amount)
+        .bind(date)
+        .bind(MATCH_DAYS_AFTER as i32)
+        .bind(MATCH_DAYS_BEFORE as i32)
+        .fetch_optional(pool())
+        .await?;
+
+        let Some(id) = candidate else {
+            return Ok(false);
+        };
+        sqlx::query(
+            "UPDATE transactions \
+             SET date = $2, source = $3, currency = $4, dedup_hash = $5, is_pending = false \
+             WHERE id = $1",
+        )
+        .bind(id)
+        .bind(date)
+        .bind(source)
+        .bind(currency)
+        .bind(dedup_hash)
+        .execute(pool())
+        .await?;
+        Ok(true)
+    }
+
+    /// Live purchases older than a week that no bank file has confirmed yet.
+    pub async fn count_unconfirmed(household_id: Uuid) -> Result<i64, sqlx::Error> {
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM transactions \
+             WHERE household_id = $1 AND source = $2 AND date < CURRENT_DATE - 7",
+        )
+        .bind(household_id)
+        .bind(WALLET_SOURCE)
+        .fetch_one(pool())
+        .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(s: &str) -> Decimal {
+        Decimal::from_str(s).unwrap()
+    }
+
+    #[test]
+    fn parses_shortcut_amounts() {
+        assert_eq!(parse_wallet_amount("123,45 kr"), Some(d("123.45")));
+        assert_eq!(parse_wallet_amount("SEK 1 234,50"), Some(d("1234.50")));
+        assert_eq!(parse_wallet_amount("1,234.50"), Some(d("1234.50")));
+        assert_eq!(parse_wallet_amount("1.234,5"), Some(d("1234.5")));
+        assert_eq!(parse_wallet_amount("49"), Some(d("49")));
+        assert_eq!(parse_wallet_amount("-79,00 kr"), Some(d("79.00")));
+        assert_eq!(parse_wallet_amount("1 299 kr"), Some(d("1299")));
+        assert_eq!(parse_wallet_amount("0,00 kr"), None);
+        assert_eq!(parse_wallet_amount(""), None);
+        assert_eq!(parse_wallet_amount("kr"), None);
+    }
+
+    #[test]
+    fn matching_window() {
+        let day = |n| NaiveDate::from_ymd_opt(2026, 12, n).unwrap();
+        assert!(dates_match(day(10), day(10)));
+        assert!(dates_match(day(10), day(13)));
+        assert!(dates_match(day(10), day(20)));
+        assert!(!dates_match(day(10), day(21)));
+        assert!(dates_match(day(10), day(9)));
+        assert!(!dates_match(day(10), day(8)));
+    }
+}

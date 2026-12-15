@@ -1,4 +1,5 @@
 mod analytics;
+mod apple_pay;
 mod budget;
 mod classify;
 mod helpers;

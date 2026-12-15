@@ -258,6 +258,22 @@ pub fn Upload() -> Element {
                             li { {l.s(format!("{} purchases added", r.imported), format!("{} köp tillagda", r.imported))} }
                             li { {l.s(format!("{} duplicates skipped", r.skipped), format!("{} dubbletter hoppades över", r.skipped))} }
                             li { {pending_line(l, r.pending)} }
+                            if r.confirmed > 0 {
+                                li {
+                                    {l.s(
+                                        format!("{} Apple Pay purchases confirmed", r.confirmed),
+                                        format!("{} Apple Pay-köp bekräftade", r.confirmed),
+                                    )}
+                                }
+                            }
+                            if r.unconfirmed > 0 {
+                                li { class: "upload-result__warn",
+                                    {l.s(
+                                        format!("{} Apple Pay purchases older than a week are still missing from the bank – check them under History", r.unconfirmed),
+                                        format!("{} Apple Pay-köp äldre än en vecka saknas fortfarande hos banken – kolla dem under Historik", r.unconfirmed),
+                                    )}
+                                }
+                            }
                         }
                     }
                 }

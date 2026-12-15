@@ -225,6 +225,8 @@ pub async fn preview_csv(
         imported,
         skipped,
         pending,
+        confirmed: 0,
+        unconfirmed: 0,
     })
 }
 
@@ -246,9 +248,43 @@ pub async fn import_csv(
     let mut imported: u32 = 0;
     let mut skipped: u32 = 0;
     let mut pending: u32 = 0;
+    let mut confirmed: u32 = 0;
 
     for row in rows {
         let dedup_hash = compute_dedup_hash_for_row(&source_str, &row);
+
+        // A row already imported before is skipped as usual.
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM transactions WHERE household_id = $1 AND dedup_hash = $2)",
+        )
+        .bind(household_id)
+        .bind(&dedup_hash)
+        .fetch_one(db)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+        if exists {
+            skipped += 1;
+            continue;
+        }
+
+        // A booked row may confirm a live Apple Pay purchase instead of
+        // being inserted a second time.
+        if let (Some(date), false) = (row.date, row.is_pending) {
+            let matched = crate::wallet::confirm_with_bank_row(
+                household_id,
+                date,
+                row.amount,
+                &source_str,
+                &row.currency,
+                &dedup_hash,
+            )
+            .await
+            .map_err(|e| ServerFnError::new(e.to_string()))?;
+            if matched {
+                confirmed += 1;
+                continue;
+            }
+        }
 
         let result = sqlx::query(
             r#"
@@ -278,10 +314,16 @@ pub async fn import_csv(
         }
     }
 
+    let unconfirmed = crate::wallet::count_unconfirmed(household_id)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+
     Ok(ImportResult {
         imported,
         skipped,
         pending,
+        confirmed,
+        unconfirmed: unconfirmed.max(0) as u32,
     })
 }
 
@@ -425,6 +467,8 @@ pub async fn create_transactions_bulk(
         imported,
         skipped,
         pending,
+        confirmed: 0,
+        unconfirmed: 0,
     })
 }
 

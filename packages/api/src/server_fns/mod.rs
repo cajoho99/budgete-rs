@@ -8,3 +8,4 @@ pub mod household;
 pub mod local_mode;
 pub mod theme;
 pub mod transactions;
+pub mod wallet;
