@@ -87,6 +87,17 @@ pub struct ImportResult {
     /// Live purchases older than a week still not found in any bank file.
     #[serde(default)]
     pub unconfirmed: u32,
+    /// New purchases sorted straight away by one of the household's rules.
+    #[serde(default)]
+    pub auto_categorized: u32,
+}
+
+/// "Always sort purchases whose description contains `pattern` as `category`."
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CategoryRule {
+    pub id: Uuid,
+    pub pattern: String,
+    pub category: Category,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -123,8 +134,9 @@ pub struct PayerUpdate {
 }
 
 /// Request to create one transaction manually from the upload page.
-/// No `category_id` is provided — these transactions always enter the
-/// unprocessed queue so they can be classified the same way as CSV imports.
+/// No `category_id` is provided — these transactions enter the unprocessed
+/// queue so they can be classified the same way as CSV imports (bulk-added
+/// ones are sorted by the household's rules first, like CSV imports).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CreateTransactionRequest {
     pub date: Option<NaiveDate>,
@@ -189,6 +201,10 @@ pub struct QueueState {
     /// The category most often assigned to previously classified transactions
     /// with the same description as `next`; `None` when no history exists.
     pub suggested_category: Option<Category>,
+    /// `true` when `suggested_category` comes from one of the household's
+    /// rules rather than from earlier purchases.
+    #[serde(default)]
+    pub suggestion_from_rule: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -338,6 +354,20 @@ pub struct Envelope {
     pub spent: Decimal,
     /// A suggested budget: the average outcome over recent periods, rounded up.
     pub suggested: Decimal,
+    /// Whether what is left (or overspent) carries into the next period.
+    #[serde(default)]
+    pub rollover: bool,
+    /// Money carried in from earlier periods: positive = saved up,
+    /// negative = overspent. Zero unless `rollover` is on.
+    #[serde(default)]
+    pub carried: Decimal,
+}
+
+impl Envelope {
+    /// What can be spent this period: the budget plus anything carried in.
+    pub fn available(&self) -> Decimal {
+        self.budget.unwrap_or_default() + self.carried
+    }
 }
 
 /// Everything the Budget page needs for the current period.
@@ -366,6 +396,10 @@ pub struct BudgetAmount {
     pub category_id: Uuid,
     pub amount: Decimal,
     pub kind: BudgetKind,
+    /// Carry what is left (or overspent) into the next period. Only spending
+    /// sections (fixed, variable) can roll over.
+    #[serde(default)]
+    pub rollover: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -403,4 +437,78 @@ pub struct PersonSpend {
     pub for_user: Option<Uuid>,
     /// Net money out (purchases minus refunds).
     pub spent: Decimal,
+}
+
+// ---------------------------------------------------------------------------
+// Recurring charges (subscriptions)
+// ---------------------------------------------------------------------------
+
+/// How often a recurring charge comes back.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Cadence {
+    Weekly,
+    Monthly,
+    Quarterly,
+    Yearly,
+}
+
+/// A charge that comes back at a steady pace for about the same amount,
+/// detected from the household's purchases (nothing is stored).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RecurringCharge {
+    /// The description of the latest charge.
+    pub name: String,
+    /// The category of the latest charge, if it is sorted.
+    pub category: Option<Category>,
+    pub cadence: Cadence,
+    /// The usual (median) amount, as a positive value.
+    pub typical_amount: Decimal,
+    /// The latest amount, as a positive value.
+    pub last_amount: Decimal,
+    pub last_date: NaiveDate,
+    pub next_expected: NaiveDate,
+    /// What it costs per month at the latest price (the usual amount when
+    /// the latest charge is an outlier), as a positive value.
+    pub monthly_cost: Decimal,
+    pub occurrences: u32,
+    /// Latest amount minus the one before, when they differ by more than 1 %.
+    pub price_change: Option<Decimal>,
+    /// `false` when it is well past the next expected date (possibly stopped).
+    pub active: bool,
+}
+
+// ---------------------------------------------------------------------------
+// Savings goals
+// ---------------------------------------------------------------------------
+
+/// Something the household is saving up for, with progress taken from the
+/// transactions in the linked category or project.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SavingsGoal {
+    pub id: Uuid,
+    pub name: String,
+    /// What to reach, as a positive value.
+    pub target_amount: Decimal,
+    pub target_date: Option<NaiveDate>,
+    /// Money is counted from this date onward.
+    pub start_date: NaiveDate,
+    /// Money sorted into this category (or its subcategories) counts.
+    pub category: Option<Category>,
+    /// Money tagged with this project counts.
+    pub group: Option<Group>,
+    /// Put aside so far (money out minus money taken back), may be negative.
+    pub saved: Decimal,
+}
+
+/// A savings goal to create or update. At most one of `category_id` and
+/// `group_id` may be set.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GoalInput {
+    pub name: String,
+    pub target_amount: Decimal,
+    pub target_date: Option<NaiveDate>,
+    pub category_id: Option<Uuid>,
+    pub group_id: Option<Uuid>,
+    /// Count money from this date; today when `None` on create, unchanged on update.
+    pub start_date: Option<NaiveDate>,
 }

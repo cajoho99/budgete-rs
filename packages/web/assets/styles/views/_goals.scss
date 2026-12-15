@@ -1,0 +1,144 @@
+// ── Savings goals ─────────────────────────────────────────────────────────
+
+.goals-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .goals-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.goals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.goal-card {
+  padding: 18px 20px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-surface);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 6px;
+  }
+
+  &__amounts {
+    margin: 0 0 8px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+
+    strong {
+      font-size: 20px;
+      color: var(--text-primary);
+    }
+  }
+
+  &__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 550;
+      color: var(--text-secondary);
+    }
+  }
+
+  &__per-month {
+    background: var(--butter) !important;
+    color: var(--butter-ink) !important;
+  }
+
+  &__done {
+    background: var(--green) !important;
+    color: var(--green-ink) !important;
+  }
+
+  &__source {
+    color: var(--text-muted) !important;
+  }
+}
+
+.goal-form {
+  .form-field {
+    margin-bottom: 12px;
+  }
+
+  &__link {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-bottom: 8px;
+  }
+}
+
+.goals-summary {
+  margin-top: 18px;
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__row {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 4px;
+    font-size: 14px;
+  }
+
+  &__name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  &__amount {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+  }
+}

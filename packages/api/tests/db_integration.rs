@@ -651,3 +651,253 @@ async fn spending_over_time_groups_by_calendar_month(pool: PgPool) {
     assert_eq!(rows[1].1, dec("150.00"), "February expenses");
     assert_eq!(rows[1].2, dec("3000.00"), "February income");
 }
+
+// ── auto-categorization rules ────────────────────────────────────────────────
+
+#[cfg(feature = "integration-tests")]
+async fn insert_rule(pool: &PgPool, household_id: Uuid, pattern: &str, category_id: Uuid) -> Uuid {
+    sqlx::query_scalar(api::rules::UPSERT_RULE_SQL)
+        .bind(household_id)
+        .bind(pattern)
+        .bind(category_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[cfg(feature = "integration-tests")]
+async fn category_of(pool: &PgPool, tx_id: Uuid) -> Option<Uuid> {
+    sqlx::query_scalar("SELECT category_id FROM transactions WHERE id = $1")
+        .bind(tx_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[cfg(feature = "integration-tests")]
+#[sqlx::test]
+async fn rules_sort_unsorted_booked_transactions_longest_pattern_first(pool: PgPool) {
+    let hid = create_household(&pool).await;
+    let other = create_household(&pool).await;
+    let food = insert_category(&pool, hid, "Food", "#111111").await;
+    let groceries = insert_subcategory(&pool, hid, food, "Groceries", "#222222").await;
+    let big_shop = insert_subcategory(&pool, hid, food, "Big shop", "#333333").await;
+    let fun = insert_category(&pool, hid, "Fun", "#444444").await;
+    let other_food = insert_category(&pool, other, "Food", "#555555").await;
+
+    insert_rule(&pool, hid, "ica", groceries).await;
+    insert_rule(&pool, hid, "ICA Maxi", big_shop).await;
+    insert_rule(&pool, other, "ica", other_food).await;
+
+    let d = date(2026, 3, 1);
+    let maxi = insert_tx(&pool, hid, d, "ICA MAXI LINDHAGEN", dec("-900"), "r1").await;
+    let nara = insert_tx(&pool, hid, d, "ica nära", dec("-120"), "r2").await;
+    let netflix = insert_tx(&pool, hid, d, "NETFLIX.COM", dec("-129"), "r3").await;
+    let sorted = insert_tx(&pool, hid, d, "ICA KVANTUM", dec("-300"), "r4").await;
+    sqlx::query("UPDATE transactions SET category_id = $1 WHERE id = $2")
+        .bind(fun)
+        .bind(sorted)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let pending: Uuid = sqlx::query_scalar(
+        "INSERT INTO transactions \
+         (date, description, amount, source, currency, dedup_hash, is_pending, household_id) \
+         VALUES (NULL, 'ICA PENDING', -50, 'nordea', 'SEK', 'r5', true, $1) RETURNING id",
+    )
+    .bind(hid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let foreign = insert_tx(&pool, other, d, "ICA MAXI", dec("-10"), "r6").await;
+
+    let result = sqlx::query(api::rules::APPLY_RULES_SQL)
+        .bind(hid)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert_eq!(result.rows_affected(), 2);
+    assert_eq!(
+        category_of(&pool, maxi).await,
+        Some(big_shop),
+        "longest wins"
+    );
+    assert_eq!(category_of(&pool, nara).await, Some(groceries));
+    assert_eq!(category_of(&pool, netflix).await, None, "no rule matches");
+    assert_eq!(
+        category_of(&pool, sorted).await,
+        Some(fun),
+        "already sorted"
+    );
+    assert_eq!(
+        category_of(&pool, pending).await,
+        None,
+        "pending is skipped"
+    );
+    assert_eq!(category_of(&pool, foreign).await, None, "other household");
+}
+
+#[cfg(feature = "integration-tests")]
+#[sqlx::test]
+async fn rule_with_same_text_in_other_case_is_repointed(pool: PgPool) {
+    let hid = create_household(&pool).await;
+    let a = insert_category(&pool, hid, "A", "#111111").await;
+    let b = insert_category(&pool, hid, "B", "#222222").await;
+
+    let first = insert_rule(&pool, hid, "Spotify", a).await;
+    let second = insert_rule(&pool, hid, "SPOTIFY", b).await;
+    assert_eq!(first, second, "same rule updated, not duplicated");
+
+    let rows: Vec<(String, Uuid)> =
+        sqlx::query_as("SELECT pattern, category_id FROM category_rules WHERE household_id = $1")
+            .bind(hid)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(rows, vec![("SPOTIFY".to_string(), b)]);
+}
+
+// ── savings goals ────────────────────────────────────────────────────────────
+
+#[cfg(feature = "integration-tests")]
+#[sqlx::test]
+async fn goal_progress_counts_linked_category_subcategories_and_project(pool: PgPool) {
+    let hid = create_household(&pool).await;
+    let savings = insert_category(&pool, hid, "Savings", "#111111").await;
+    let buffer = insert_subcategory(&pool, hid, savings, "Buffer", "#222222").await;
+    let food = insert_category(&pool, hid, "Food", "#333333").await;
+    let trip: Uuid = sqlx::query_scalar(
+        "INSERT INTO groups (name, description, household_id) VALUES ('Italy', '', $1) RETURNING id",
+    )
+    .bind(hid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let classify = |tx: Uuid, cat: Uuid| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query("UPDATE transactions SET category_id = $1 WHERE id = $2")
+                .bind(cat)
+                .bind(tx)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    };
+
+    // Before the start date: not counted.
+    let old = insert_tx(
+        &pool,
+        hid,
+        date(2026, 1, 10),
+        "Transfer",
+        dec("-5000"),
+        "g0",
+    )
+    .await;
+    classify(old, savings).await;
+    // Put aside into the category and its subcategory, then take some back.
+    let a = insert_tx(&pool, hid, date(2026, 3, 1), "Transfer", dec("-2000"), "g1").await;
+    classify(a, savings).await;
+    let b = insert_tx(&pool, hid, date(2026, 4, 1), "Transfer", dec("-1500"), "g2").await;
+    classify(b, buffer).await;
+    let back = insert_tx(
+        &pool,
+        hid,
+        date(2026, 5, 1),
+        "Transfer back",
+        dec("500"),
+        "g3",
+    )
+    .await;
+    classify(back, buffer).await;
+    // Unrelated category: not counted.
+    let groceries = insert_tx(&pool, hid, date(2026, 4, 2), "ICA", dec("-300"), "g4").await;
+    classify(groceries, food).await;
+    // Tagged with the project.
+    let hotel = insert_tx(
+        &pool,
+        hid,
+        date(2026, 6, 1),
+        "Hotel deposit",
+        dec("-800"),
+        "g5",
+    )
+    .await;
+    sqlx::query("INSERT INTO transaction_groups (transaction_id, group_id) VALUES ($1, $2)")
+        .bind(hotel)
+        .bind(trip)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    for (name, cat, grp) in [
+        ("Buffer", Some(savings), None),
+        ("Italy", None, Some(trip)),
+        ("Unlinked", None, None),
+    ] {
+        sqlx::query(
+            "INSERT INTO savings_goals \
+             (household_id, name, target_amount, category_id, group_id, start_date) \
+             VALUES ($1, $2, 10000, $3, $4, '2026-02-01')",
+        )
+        .bind(hid)
+        .bind(name)
+        .bind(cat)
+        .bind(grp)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    // Another household's goal must not show up.
+    let other = create_household(&pool).await;
+    sqlx::query(
+        "INSERT INTO savings_goals (household_id, name, target_amount) VALUES ($1, 'x', 1)",
+    )
+    .bind(other)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let rows = sqlx::query(api::goals::LIST_GOALS_SQL)
+        .bind(hid)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    use sqlx::Row;
+    let saved: std::collections::HashMap<String, Decimal> = rows
+        .iter()
+        .map(|r| (r.get::<String, _>("name"), r.get::<Decimal, _>("saved")))
+        .collect();
+    assert_eq!(saved.len(), 3);
+    assert_eq!(saved["Buffer"], dec("3000.00"), "2000 + 1500 − 500");
+    assert_eq!(saved["Italy"], dec("800.00"));
+    assert_eq!(saved["Unlinked"], dec("0"));
+}
+
+#[cfg(feature = "integration-tests")]
+#[sqlx::test]
+async fn goal_cannot_link_both_category_and_project(pool: PgPool) {
+    let hid = create_household(&pool).await;
+    let cat = insert_category(&pool, hid, "Savings", "#111111").await;
+    let grp: Uuid = sqlx::query_scalar(
+        "INSERT INTO groups (name, description, household_id) VALUES ('Trip', '', $1) RETURNING id",
+    )
+    .bind(hid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let result = sqlx::query(
+        "INSERT INTO savings_goals (household_id, name, target_amount, category_id, group_id) \
+         VALUES ($1, 'Both', 100, $2, $3)",
+    )
+    .bind(hid)
+    .bind(cat)
+    .bind(grp)
+    .execute(&pool)
+    .await;
+    assert!(result.is_err());
+}

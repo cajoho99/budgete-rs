@@ -865,3 +865,19 @@
 .budget-hero + .budget-outlay {
   margin-top: 0;
 }
+
+// ── Rollover ──────────────────────────────────────────────────────────────
+
+.sheet__carried {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-dim);
+}
+
+.budget-editor__rollover {
+  flex: none;
+  margin: 0;
+  white-space: nowrap;
+  font-size: 13px;
+}

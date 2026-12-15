@@ -1,0 +1,93 @@
+// ── Rules page + the "Always sort … as …?" prompt on the Sort page ────────
+
+.rule-prompt {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  background: var(--ice);
+  color: var(--ice-ink);
+  border: 1px solid color-mix(in srgb, var(--ice-ink) 18%, transparent);
+  border-radius: 14px;
+
+  &__question {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 6px;
+    font-weight: 600;
+  }
+
+  &__pattern {
+    flex: 1 1 180px;
+    min-width: 0;
+    max-width: 320px;
+  }
+
+  .field-hint {
+    margin: 0 0 10px;
+  }
+}
+
+.rule-saved {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  background: var(--green);
+  color: var(--green-ink);
+  border-radius: 12px;
+  font-weight: 600;
+
+  a {
+    color: inherit;
+    text-decoration: underline;
+  }
+}
+
+.rules-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+
+  .form-field {
+    margin-bottom: 12px;
+  }
+}
+
+@media (max-width: 860px) {
+  .rules-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.rules-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-subtle);
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  &__pattern {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  &__arrow {
+    color: var(--text-dim);
+  }
+
+  &__delete {
+    margin-left: auto;
+  }
+}

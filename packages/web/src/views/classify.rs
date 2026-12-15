@@ -1,13 +1,15 @@
 use api::models::Category;
 use api::{
-    classify_transaction, create_category, delete_category, get_queue_state, list_categories,
-    update_category,
+    apply_rules_to_unsorted, classify_transaction, create_category, create_rule, delete_category,
+    get_queue_state, list_categories, update_category,
 };
 use dioxus::prelude::*;
 use ui::{
-    fmt_date_lang, fmt_tx_amount, tx_amount_color, use_lang, Icon, PageHeader, Panel, Tone,
-    TransactionQueueCard,
+    fmt_date_lang, fmt_tx_amount, tx_amount_color, use_lang, CategoryBadge, Icon, PageHeader,
+    Panel, Tone, TransactionQueueCard,
 };
+
+use crate::Route;
 use uuid::Uuid;
 
 /// The sort queue (oldest first).
@@ -149,14 +151,35 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
 
     let mut splitting = use_signal(|| None::<api::models::Transaction>);
 
+    // ── "Always sort this as …?" prompt ────────────────────────────────────
+    let mut rule_prompt: Signal<Option<Category>> = use_signal(|| None);
+    let mut rule_pattern = use_signal(String::new);
+    let mut rule_error: Signal<Option<String>> = use_signal(|| None);
+    let mut rule_saved: Signal<Option<String>> = use_signal(|| None);
+
     let on_classify =
         move |(tx, cat, for_whom): (api::models::Transaction, Category, Option<Uuid>)| async move {
             let tx_id = tx.id;
+            // No need to offer a rule when one already chose this category.
+            let rule_already = queue_res.peek().as_ref().is_some_and(|r| {
+                r.as_ref().is_ok_and(|s| {
+                    s.suggestion_from_rule
+                        && s.suggested_category.as_ref().map(|c| c.id) == Some(cat.id)
+                })
+            });
             let _ = classify_transaction(tx_id, Some(cat.id)).await;
             if for_whom != tx.for_user {
                 let _ = api::set_for_user(tx_id, for_whom).await;
             }
             last_classified.set(Some(tx_id));
+            rule_error.set(None);
+            rule_saved.set(None);
+            if rule_already {
+                rule_prompt.set(None);
+            } else {
+                rule_pattern.set(tx.description.trim().to_string());
+                rule_prompt.set(Some(cat));
+            }
             queue_res.restart();
         };
 
@@ -164,8 +187,48 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
         if let Some(tx_id) = last_classified() {
             let _ = classify_transaction(tx_id, None).await;
             last_classified.set(None);
+            rule_prompt.set(None);
             queue_res.restart();
         }
+    };
+
+    let on_create_rule = move |_| async move {
+        let Some(cat) = rule_prompt() else { return };
+        let pattern = rule_pattern().trim().to_string();
+        if pattern.is_empty() {
+            rule_error.set(Some(
+                l.t("Write some text to match.", "Skriv någon text att matcha.")
+                    .to_string(),
+            ));
+            return;
+        }
+        if let Err(e) = create_rule(pattern.clone(), cat.id).await {
+            rule_error.set(Some(e.to_string()));
+            return;
+        }
+        // Sort what is already waiting in the queue right away.
+        let sorted = apply_rules_to_unsorted().await.unwrap_or(0);
+        rule_prompt.set(None);
+        rule_error.set(None);
+        rule_saved.set(Some(match sorted {
+            0 => l.s(
+                format!("Rule saved: \u{201c}{pattern}\u{201d} → {}.", cat.name),
+                format!("Regeln sparad: \u{201d}{pattern}\u{201d} → {}.", cat.name),
+            ),
+            n => l.s(
+                format!(
+                    "Rule saved: \u{201c}{pattern}\u{201d} → {}. {n} more purchases sorted.",
+                    cat.name
+                ),
+                format!(
+                    "Regeln sparad: \u{201d}{pattern}\u{201d} → {}. {n} köp till sorterades.",
+                    cat.name
+                ),
+            ),
+        }));
+        // The undo button would only undo the one purchase, not the rule.
+        last_classified.set(None);
+        queue_res.restart();
     };
 
     // ── Derived data ───────────────────────────────────────────────────────
@@ -227,6 +290,47 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
                 div {
                     class: "classify-queue",
 
+                    if let Some(cat) = rule_prompt() {
+                        div { class: "rule-prompt", role: "status",
+                            p { class: "rule-prompt__question",
+                                {l.t("Always sort", "Sortera alltid")}
+                                input {
+                                    r#type: "text",
+                                    class: "input-std input-std--compact rule-prompt__pattern",
+                                    "aria-label": l.t("Text to match", "Text att matcha"),
+                                    value: rule_pattern(),
+                                    oninput: move |e| rule_pattern.set(e.value()),
+                                }
+                                {l.t("as", "som")}
+                                CategoryBadge { category: cat }
+                                "?"
+                            }
+                            p { class: "field-hint",
+                                {l.t(
+                                    "Purchases whose description contains this text are sorted automatically. Shorten it to match more.",
+                                    "Köp vars beskrivning innehåller den här texten sorteras automatiskt. Korta ner den för att matcha fler.",
+                                )}
+                            }
+                            if let Some(err) = rule_error() {
+                                p { class: "form-error form-error--sm", "{err}" }
+                            }
+                            div { class: "btn-actions",
+                                button { class: "btn-primary btn-primary--sm", onclick: on_create_rule,
+                                    {l.t("Create rule", "Skapa regel")}
+                                }
+                                button { class: "btn-ghost", onclick: move |_| rule_prompt.set(None),
+                                    {l.t("Dismiss", "Nej tack")}
+                                }
+                            }
+                        }
+                    }
+                    if let Some(msg) = rule_saved() {
+                        p { class: "rule-saved", role: "status",
+                            "{msg} "
+                            Link { to: Route::Rules {}, {l.t("See all rules", "Se alla regler")} }
+                        }
+                    }
+
                     match queue_res() {
                         None => rsx! { p { class: "empty-state", {l.t("Loading…", "Laddar…")} } },
                         Some(Err(e)) => rsx! { p { class: "text-error", "{l.t(\"Error\", \"Fel\")}: {e}" } },
@@ -255,6 +359,7 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
                                             transaction: tx,
                                             categories: categories.clone(),
                                             suggested_category: state.suggested_category,
+                                            suggestion_from_rule: state.suggestion_from_rule,
                                             on_classify: EventHandler::new(on_classify),
                                             on_split: Some(EventHandler::new(move |tx| splitting.set(Some(tx)))),
                                         }

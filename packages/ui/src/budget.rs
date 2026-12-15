@@ -1,6 +1,6 @@
 //! Plain-language budget status, kept free of UI so it can be unit tested.
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 
@@ -75,6 +75,27 @@ pub fn per_day(left: Decimal, days_left: i64) -> Decimal {
     (left / Decimal::from(days_left)).floor()
 }
 
+/// Whole kronor to put aside each month to save `remaining` by
+/// `target_date`: `remaining` spread over the whole months left (at least
+/// one, so a target that has passed asks for all of it now), rounded up.
+/// `None` without a target date; zero once the goal is reached.
+pub fn monthly_needed(
+    remaining: Decimal,
+    today: NaiveDate,
+    target_date: Option<NaiveDate>,
+) -> Option<Decimal> {
+    let target = target_date?;
+    if remaining <= Decimal::ZERO {
+        return Some(Decimal::ZERO);
+    }
+    let mut months =
+        (target.year() * 12 + target.month0() as i32) - (today.year() * 12 + today.month0() as i32);
+    if target.day() < today.day() {
+        months -= 1;
+    }
+    Some((remaining / Decimal::from(months.max(1))).ceil())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,5 +150,36 @@ mod tests {
         );
         assert_eq!(per_day(d("1000"), 3), d("333"));
         assert_eq!(per_day(d("-5"), 3), d("0"));
+    }
+
+    #[test]
+    fn monthly_needed_spreads_over_whole_months() {
+        let date = |y, m, day| NaiveDate::from_ymd_opt(y, m, day).unwrap();
+        let today = date(2026, 12, 15);
+        // Three whole months to 15 March: 10 000 / 3, rounded up.
+        assert_eq!(
+            monthly_needed(d("10000"), today, Some(date(2027, 3, 15))),
+            Some(d("3334"))
+        );
+        // 10 March is two whole months away.
+        assert_eq!(
+            monthly_needed(d("10000"), today, Some(date(2027, 3, 10))),
+            Some(d("5000"))
+        );
+        // Less than a month left, or already passed: all of it now.
+        assert_eq!(
+            monthly_needed(d("900"), today, Some(date(2026, 12, 31))),
+            Some(d("900"))
+        );
+        assert_eq!(
+            monthly_needed(d("900"), today, Some(date(2026, 1, 1))),
+            Some(d("900"))
+        );
+        // Reached, or no date.
+        assert_eq!(
+            monthly_needed(d("-5"), today, Some(date(2027, 3, 15))),
+            Some(d("0"))
+        );
+        assert_eq!(monthly_needed(d("900"), today, None), None);
     }
 }

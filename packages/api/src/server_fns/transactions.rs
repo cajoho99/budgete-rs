@@ -292,6 +292,7 @@ pub async fn preview_csv(
         pending,
         confirmed: 0,
         unconfirmed: 0,
+        auto_categorized: 0,
     })
 }
 
@@ -318,7 +319,9 @@ pub async fn import_csv(
     let mut skipped: u32 = 0;
     let mut pending: u32 = 0;
     let mut confirmed: u32 = 0;
+    let mut auto_categorized: u32 = 0;
 
+    let rules = crate::server_fns::rules::load_rules(household_id).await?;
     let hashes = dedup_hashes_for_file(&source_str, &rows);
     for (row, dedup_hash) in rows.into_iter().zip(hashes) {
         // A row already imported before is skipped as usual.
@@ -354,10 +357,17 @@ pub async fn import_csv(
             }
         }
 
+        // Booked rows a rule matches are sorted straight away.
+        let category_id = if row.is_pending {
+            None
+        } else {
+            crate::rules::match_rule(&rules, &row.description)
+        };
+
         let result = sqlx::query(
             r#"
-            INSERT INTO transactions (date, description, amount, source, currency, dedup_hash, is_pending, household_id, paid_by)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            INSERT INTO transactions (date, description, amount, source, currency, dedup_hash, is_pending, household_id, paid_by, category_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             ON CONFLICT (household_id, dedup_hash) DO NOTHING
             "#,
         )
@@ -370,6 +380,7 @@ pub async fn import_csv(
         .bind(row.is_pending)
         .bind(household_id)
         .bind(paid_by)
+        .bind(category_id)
         .execute(db)
         .await
         .map_err(|e| ServerFnError::new(e.to_string()))?;
@@ -380,6 +391,9 @@ pub async fn import_csv(
             pending += 1;
         } else {
             imported += 1;
+            if category_id.is_some() {
+                auto_categorized += 1;
+            }
         }
     }
 
@@ -393,6 +407,7 @@ pub async fn import_csv(
         pending,
         confirmed,
         unconfirmed: unconfirmed.max(0) as u32,
+        auto_categorized,
     })
 }
 
@@ -508,7 +523,9 @@ pub async fn create_transactions_bulk(
     let mut skipped: u32 = 0;
     let mut pending: u32 = 0;
     let me = me_as_payer(household_id).await;
+    let mut auto_categorized: u32 = 0;
 
+    let rules = crate::server_fns::rules::load_rules(household_id).await?;
     for mut req in reqs {
         req = normalize_create_request(req);
         if validate_create_request(&req).is_err() {
@@ -522,11 +539,16 @@ pub async fn create_transactions_bulk(
 
         let is_pending = req.date.is_none();
         let dedup_hash = compute_dedup_hash(&req.source, req.date, &req.description, req.amount);
+        let category_id = if is_pending {
+            None
+        } else {
+            crate::rules::match_rule(&rules, &req.description)
+        };
 
         let result = sqlx::query(
             r#"
-            INSERT INTO transactions (date, description, amount, source, currency, dedup_hash, is_pending, household_id, paid_by)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            INSERT INTO transactions (date, description, amount, source, currency, dedup_hash, is_pending, household_id, paid_by, category_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             ON CONFLICT (household_id, dedup_hash) DO NOTHING
             "#,
         )
@@ -539,6 +561,7 @@ pub async fn create_transactions_bulk(
         .bind(is_pending)
         .bind(household_id)
         .bind(payer)
+        .bind(category_id)
         .execute(db)
         .await
         .map_err(|e| ServerFnError::new(e.to_string()))?;
@@ -549,6 +572,9 @@ pub async fn create_transactions_bulk(
             pending += 1;
         } else {
             imported += 1;
+            if category_id.is_some() {
+                auto_categorized += 1;
+            }
         }
     }
 
@@ -558,6 +584,7 @@ pub async fn create_transactions_bulk(
         pending,
         confirmed: 0,
         unconfirmed: 0,
+        auto_categorized,
     })
 }
 
@@ -894,9 +921,32 @@ pub async fn get_queue_state(
     };
     let upcoming = items;
 
-    // Suggest the category most often assigned to previously classified
-    // transactions with the same description (case-insensitive match).
-    let suggested_category = if let Some(tx) = &next {
+    // A matching rule wins; otherwise suggest the category most often
+    // assigned to previously classified transactions with the same
+    // description (case-insensitive match).
+    let rule_category = match &next {
+        Some(tx) => {
+            let rules = crate::server_fns::rules::load_rules(household_id).await?;
+            match crate::rules::match_rule(&rules, &tx.description) {
+                Some(id) => sqlx::query_as::<_, CategoryRow>(
+                    "SELECT id, name, color, parent_id, ignored FROM categories \
+                     WHERE id = $1 AND household_id = $2",
+                )
+                .bind(id)
+                .bind(household_id)
+                .fetch_optional(db)
+                .await
+                .map_err(|e| ServerFnError::new(e.to_string()))?,
+                None => None,
+            }
+        }
+        None => None,
+    };
+    let suggestion_from_rule = rule_category.is_some();
+
+    let suggested_category = if let Some(row) = rule_category {
+        Some(row.into())
+    } else if let Some(tx) = &next {
         let row: Option<CategoryRow> = sqlx::query_as(
             r#"
             SELECT
@@ -932,5 +982,6 @@ pub async fn get_queue_state(
         upcoming,
         remaining,
         suggested_category,
+        suggestion_from_rule,
     })
 }

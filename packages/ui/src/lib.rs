@@ -8,6 +8,7 @@ pub mod budget;
 mod bulk_tx_form;
 mod bulk_tx_paste;
 mod category_badge;
+mod category_select;
 pub mod format;
 mod group_badge;
 pub mod i18n;
@@ -26,6 +27,7 @@ mod transaction_row;
 pub use bulk_tx_form::BulkTransactionForm;
 pub use bulk_tx_paste::BulkTransactionPaste;
 pub use category_badge::{CategoryBadge, UnprocessedBadge};
+pub use category_select::CategorySelect;
 pub use format::{
     contrast_text, fmt_amount, fmt_date, fmt_date_lang, fmt_kr, fmt_tx_amount, hover_filter,
     tx_amount_color,

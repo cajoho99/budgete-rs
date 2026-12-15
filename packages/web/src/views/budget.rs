@@ -94,6 +94,7 @@ fn BudgetContent(
                 }
                 BudgetOverviewPanel { envelopes: overview.envelopes.clone() }
                 BudgetSheet { envelopes: overview.envelopes.clone(), on_edit: move |_| editing.set(true) }
+                super::goals::GoalsSummary {}
             }
         }
     }
@@ -114,7 +115,8 @@ fn BudgetHero(overview: BudgetOverview) -> Element {
         // pace (and the moon) look worse than it is.
         .filter(|e| e.budget.is_some() && e.kind == BudgetKind::Variable)
         .collect();
-    let total: Decimal = budgeted.iter().filter_map(|e| e.budget).sum();
+    // Money carried in from earlier months (rollover) counts as available.
+    let total: Decimal = budgeted.iter().map(|e| e.available()).sum();
     let spent: Decimal = budgeted.iter().map(|e| e.spent).sum();
     let left = total - spent;
 
@@ -592,7 +594,8 @@ fn BudgetSheet(envelopes: Vec<Envelope>, on_edit: EventHandler<()>) -> Element {
 fn SheetSection(kind: BudgetKind, rows: Vec<Envelope>, on_edit: EventHandler<()>) -> Element {
     let l = use_lang();
     let (total_b, total_a) = section_totals(&rows, kind);
-    let total_diff = difference(kind, total_b, total_a);
+    let total_carried: Decimal = rows.iter().map(|e| e.carried).sum();
+    let total_diff = difference(kind, total_b + total_carried, total_a);
 
     rsx! {
         section { class: "sheet {kind_class(kind)}",
@@ -623,10 +626,12 @@ fn SheetSection(kind: BudgetKind, rows: Vec<Envelope>, on_edit: EventHandler<()>
                     }
                     for e in rows.iter() {
                         {
-                            let budget = e.budget.unwrap_or_default();
-                            let diff = difference(kind, budget, e.spent);
-                            let pct = (used_fraction(e.spent, budget) * 100.0).clamp(0.0, 100.0);
-                            let over = kind.is_spending() && e.budget.is_some() && e.spent > budget;
+                            let available = e.available();
+                            let diff = difference(kind, available, e.spent);
+                            let pct = (used_fraction(e.spent, available) * 100.0).clamp(0.0, 100.0);
+                            let over = kind.is_spending() && e.budget.is_some() && e.spent > available;
+                            let carried_note = (e.rollover && e.carried.round() != Decimal::ZERO)
+                                .then(|| fmt_signed_kr(e.carried));
                             rsx! {
                                 tr { key: "{e.category_id}",
                                     td { class: "sheet__name",
@@ -645,6 +650,15 @@ fn SheetSection(kind: BudgetKind, rows: Vec<Envelope>, on_edit: EventHandler<()>
                                     }
                                     td { class: "num",
                                         if let Some(b) = e.budget { "{fmt_kr(b)}" } else { span { class: "muted", "–" } }
+                                        if let Some(note) = carried_note {
+                                            small {
+                                                class: "sheet__carried",
+                                                title: l.t("Carried over from earlier months", "Med från tidigare månader"),
+                                                "{note}"
+                                            }
+                                        } else if e.rollover {
+                                            small { class: "sheet__carried", title: l.t("Rolls over", "Följer med"), "↻" }
+                                        }
                                     }
                                     td { class: "num", "{fmt_kr(e.spent)}" }
                                     td {
@@ -700,6 +714,7 @@ fn BudgetIntro(
             category_id: e.category_id,
             amount: e.suggested,
             kind: e.kind,
+            rollover: false,
         })
         .collect();
     let use_suggestion = move |_| {
@@ -810,6 +825,12 @@ fn BudgetEditor(
     // Section per category; categories with no history start as everyday costs.
     let mut kinds: Signal<HashMap<Uuid, BudgetKind>> =
         use_signal(|| envelopes.iter().map(|e| (e.category_id, e.kind)).collect());
+    let mut rollovers: Signal<HashMap<Uuid, bool>> = use_signal(|| {
+        envelopes
+            .iter()
+            .map(|e| (e.category_id, e.rollover))
+            .collect()
+    });
     let mut saving = use_signal(|| false);
     let mut error = use_signal(|| None::<String>);
 
@@ -898,6 +919,7 @@ fn BudgetEditor(
                 category_id: *id,
                 amount,
                 kind: kind_of(id),
+                rollover: rollovers.read().get(id).copied().unwrap_or(false),
             });
         }
         error.set(None);
@@ -930,6 +952,12 @@ fn BudgetEditor(
                     "Skriv hur mycket ni räknar med eller vill lägga på varje sak en vanlig månad, och vilken del av budgeten den hör till. Lämna tomt för att hoppa över.",
                 )}
             }
+            p { class: "budget-editor__hint",
+                {l.t(
+                    "Roll over: what's left (or overspent) at the end of the month carries into the next. If you change the amount later, earlier months are counted with the new amount.",
+                    "Följer med: det som blir kvar (eller överskrids) i slutet av månaden följer med till nästa. Ändrar ni beloppet senare räknas tidigare månader med det nya beloppet.",
+                )}
+            }
             for kind in KINDS {
                 div { key: "{kind.as_str()}", class: "budget-editor__section {kind_class(kind)}",
                     h3 { span { class: "kind-swatch" } "{kind_label(l, kind)}" small { "{kind_hint(l, kind)}" } }
@@ -940,6 +968,7 @@ fn BudgetEditor(
                                 let suggested = by_id.get(&id).map(|e| e.suggested).unwrap_or_default();
                                 let spent = by_id.get(&id).map(|e| e.spent).unwrap_or_default();
                                 let value = values.read().get(&id).cloned().unwrap_or_default();
+                                let rolls = rollovers.read().get(&id).copied().unwrap_or(false);
                                 rsx! {
                                     li { key: "{id}", class: "budget-editor__row",
                                         span { class: "envelope__dot", style: "background: {c.color};" }
@@ -975,6 +1004,20 @@ fn BudgetEditor(
                                                     format!("Suggestion: {}", fmt_kr(suggested)),
                                                     format!("Förslag: {}", fmt_kr(suggested)),
                                                 )}
+                                            }
+                                        }
+                                        if kind.is_spending() {
+                                            label { class: "checkbox-row checkbox-row--sm budget-editor__rollover",
+                                                title: l.t(
+                                                    "Carry what's left (or overspent) into next month",
+                                                    "Låt det som blir kvar (eller överskrids) följa med till nästa månad",
+                                                ),
+                                                input {
+                                                    r#type: "checkbox",
+                                                    checked: rolls,
+                                                    oninput: move |e| { rollovers.write().insert(id, e.checked()); },
+                                                }
+                                                span { {l.t("Roll over", "Följer med")} }
                                             }
                                         }
                                         span { class: "budget-editor__input",
