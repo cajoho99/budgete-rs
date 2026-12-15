@@ -420,3 +420,41 @@ pub struct PersonSpend {
     /// Net money out (purchases minus refunds).
     pub spent: Decimal,
 }
+
+// ---------------------------------------------------------------------------
+// Recurring charges (subscriptions)
+// ---------------------------------------------------------------------------
+
+/// How often a recurring charge comes back.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Cadence {
+    Weekly,
+    Monthly,
+    Quarterly,
+    Yearly,
+}
+
+/// A charge that comes back at a steady pace for about the same amount,
+/// detected from the household's purchases (nothing is stored).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RecurringCharge {
+    /// The description of the latest charge.
+    pub name: String,
+    /// The category of the latest charge, if it is sorted.
+    pub category: Option<Category>,
+    pub cadence: Cadence,
+    /// The usual (median) amount, as a positive value.
+    pub typical_amount: Decimal,
+    /// The latest amount, as a positive value.
+    pub last_amount: Decimal,
+    pub last_date: NaiveDate,
+    pub next_expected: NaiveDate,
+    /// What it costs per month at the latest price (the usual amount when
+    /// the latest charge is an outlier), as a positive value.
+    pub monthly_cost: Decimal,
+    pub occurrences: u32,
+    /// Latest amount minus the one before, when they differ by more than 1 %.
+    pub price_change: Option<Decimal>,
+    /// `false` when it is well past the next expected date (possibly stopped).
+    pub active: bool,
+}

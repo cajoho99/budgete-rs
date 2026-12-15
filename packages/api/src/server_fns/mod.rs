@@ -6,6 +6,7 @@ pub mod dashboard;
 pub mod groups;
 pub mod household;
 pub mod local_mode;
+pub mod recurring;
 pub mod rules;
 pub mod split;
 pub mod theme;

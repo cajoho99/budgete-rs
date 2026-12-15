@@ -9,6 +9,9 @@ pub mod models;
 /// Pure budget/salary-period date math (no DB; compiles for client and server).
 pub mod period;
 
+/// Subscription / recurring-charge detection (no DB).
+pub mod recurring;
+
 /// Auto-categorization rule matching (no DB; compiles for client and server).
 pub mod rules;
 
@@ -51,6 +54,7 @@ pub use server_fns::dashboard::*;
 pub use server_fns::groups::*;
 pub use server_fns::household::*;
 pub use server_fns::local_mode::*;
+pub use server_fns::recurring::*;
 pub use server_fns::rules::*;
 pub use server_fns::split::*;
 pub use server_fns::theme::*;
