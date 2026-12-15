@@ -24,6 +24,9 @@ packages/
 /upload     Upload      — import CSV files, select source (amex/nordea), see import result
 /classify   Classify    — assign categories to unprocessed transactions; create new categories
 /analytics  Analytics   — spending/income over time, by category, filterable by group
+/rules      Rules       — auto-categorization rules (text → category); apply to unsorted
+/recurring  Recurring   — detected subscriptions/recurring charges, monthly cost, price changes
+/goals      Goals       — savings goals with progress from a linked category or project
 ```
 
 ## Database: PostgreSQL via sqlx
@@ -40,6 +43,10 @@ transactions         (id UUID PK, date DATE nullable, description TEXT, amount N
                       source TEXT, currency TEXT, dedup_hash TEXT UNIQUE, is_pending BOOL,
                       category_id UUID FK → categories nullable, created_at TIMESTAMPTZ)
 transaction_groups   (transaction_id UUID FK, group_id UUID FK, PRIMARY KEY (transaction_id, group_id))
+budgets              (household_id, category_id, amount, rollover BOOL, rollover_since DATE nullable)
+category_rules       (id UUID PK, household_id FK, pattern TEXT, category_id FK, UNIQUE (household_id, lower(pattern)))
+savings_goals        (id UUID PK, household_id FK, name, target_amount, target_date nullable,
+                      category_id FK nullable, group_id FK nullable (not both), start_date DATE)
 ```
 
 ## Key conventions
@@ -68,6 +75,10 @@ transaction_groups   (transaction_id UUID FK, group_id UUID FK, PRIMARY KEY (tra
 | `categories.rs`   | `list_categories()`, `create_category(name, color)`, `delete_category(id)`, `classify_transaction(tx_id, cat_id)` |
 | `groups.rs`       | `list_groups()`, `create_group(name, description)`, `add_to_group(tx_id, group_id)`, `remove_from_group(tx_id, group_id)` |
 | `analytics.rs`    | `get_spending_by_category(start, end)`, `get_spending_over_time(period, start, end)` |
+| `rules.rs`        | `list_rules()`, `create_rule(pattern, category_id)` (upserts by case-insensitive pattern), `delete_rule(id)`, `apply_rules_to_unsorted()` → count. Matching: `api::rules::match_rule` (case-insensitive substring, longest pattern wins); applied on CSV/bulk import and in `get_queue_state` suggestions |
+| `recurring.rs`    | `get_recurring_charges()` → `Vec<RecurringCharge>`, detected on the fly by `api::recurring::detect_recurring` (no table) |
+| `budgets.rs`      | `get_budget_overview()` (envelopes carry `rollover`/`carried`), `set_budgets(amounts)` |
+| `goals.rs`        | `list_goals()` (with `saved`), `create_goal(input)`, `update_goal(id, input)`, `delete_goal(id)` |
 
 ## Development setup
 
@@ -406,6 +417,9 @@ Keep shared logic in the right place — do not inline it in views:
 | Amount display string | `ui::format::fmt_tx_amount` |
 | Category grouping by parent | `web::views::helpers::build_groups` / `CategoryGroup` |
 | Compact tx row with action button | `ui::ProjectTransactionRow` |
+| Category `<select>` grouped by parent | `ui::CategorySelect` |
+| Monthly saving needed for a goal | `ui::budget::monthly_needed` |
+| SQL shared with DB integration tests | `api::rules::{APPLY_RULES_SQL, UPSERT_RULE_SQL}`, `api::goals::LIST_GOALS_SQL` |
 
 Dead scaffold files (`blog.css`, `echo.css`, `hero.css`, `navbar.css`) have been removed.
 Do not re-introduce them.
