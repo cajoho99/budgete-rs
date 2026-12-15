@@ -354,6 +354,20 @@ pub struct Envelope {
     pub spent: Decimal,
     /// A suggested budget: the average outcome over recent periods, rounded up.
     pub suggested: Decimal,
+    /// Whether what is left (or overspent) carries into the next period.
+    #[serde(default)]
+    pub rollover: bool,
+    /// Money carried in from earlier periods: positive = saved up,
+    /// negative = overspent. Zero unless `rollover` is on.
+    #[serde(default)]
+    pub carried: Decimal,
+}
+
+impl Envelope {
+    /// What can be spent this period: the budget plus anything carried in.
+    pub fn available(&self) -> Decimal {
+        self.budget.unwrap_or_default() + self.carried
+    }
 }
 
 /// Everything the Budget page needs for the current period.
@@ -382,6 +396,10 @@ pub struct BudgetAmount {
     pub category_id: Uuid,
     pub amount: Decimal,
     pub kind: BudgetKind,
+    /// Carry what is left (or overspent) into the next period. Only spending
+    /// sections (fixed, variable) can roll over.
+    #[serde(default)]
+    pub rollover: bool,
 }
 
 // ---------------------------------------------------------------------------

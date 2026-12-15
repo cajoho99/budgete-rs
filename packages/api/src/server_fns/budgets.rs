@@ -58,6 +58,34 @@ pub fn suggest(total_spent: Decimal, periods_with_data: i32) -> Decimal {
     friendly_round_up(total_spent / Decimal::from(periods_with_data))
 }
 
+/// Longest rollover history counted, in periods (ten years of months).
+pub const MAX_ROLLOVER_PERIODS: i32 = 120;
+
+/// The whole periods before the current one that started on or after
+/// `since`, as `(count, start of the earliest)`. `None` when there are none
+/// (rollover was switched on this period).
+pub fn rollover_periods(
+    config: Option<&BudgetPeriodConfig>,
+    today: NaiveDate,
+    since: NaiveDate,
+) -> Option<(u32, NaiveDate)> {
+    let mut found = None;
+    for k in 1..=MAX_ROLLOVER_PERIODS {
+        let (start, _) = budget_period(config, today, -k);
+        if start < since {
+            break;
+        }
+        found = Some((k as u32, start));
+    }
+    found
+}
+
+/// Money carried into this period: `periods` budgets minus what was spent
+/// in them. Positive = saved up, negative = overspent.
+pub fn carried_amount(periods: u32, budget: Decimal, spent: Decimal) -> Decimal {
+    Decimal::from(periods) * budget - spent
+}
+
 /// Guess a category's section from its net flow: money that mostly comes in
 /// is income, everything else starts out as variable spending.
 pub fn infer_kind(net_out: Decimal) -> BudgetKind {
@@ -154,15 +182,35 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
     .await
     .map_err(db_err)?;
 
-    let budgets: HashMap<Uuid, Decimal> = sqlx::query_as::<_, (Uuid, Decimal)>(
-        "SELECT category_id, amount FROM budgets WHERE household_id = $1",
-    )
-    .bind(household_id)
-    .fetch_all(db)
-    .await
-    .map_err(db_err)?
-    .into_iter()
-    .collect();
+    // category → (amount, rollover since)
+    let budgets: HashMap<Uuid, (Decimal, Option<NaiveDate>)> =
+        sqlx::query_as::<_, (Uuid, Decimal, bool, Option<NaiveDate>)>(
+            "SELECT category_id, amount, rollover, rollover_since FROM budgets \
+             WHERE household_id = $1",
+        )
+        .bind(household_id)
+        .fetch_all(db)
+        .await
+        .map_err(db_err)?
+        .into_iter()
+        .map(|(id, amount, rollover, since)| (id, (amount, since.filter(|_| rollover))))
+        .collect();
+
+    // Spending in the periods each rollover budget counts back over. Most
+    // households switch rollover on once, so this is usually one query.
+    let mut spent_since: HashMap<NaiveDate, HashMap<Uuid, Decimal>> = HashMap::new();
+    let mut rollover_span: HashMap<Uuid, (u32, NaiveDate)> = HashMap::new();
+    for (id, (_, since)) in &budgets {
+        let Some(span) = since.and_then(|s| rollover_periods(config.as_ref(), today, s)) else {
+            continue;
+        };
+        if let std::collections::hash_map::Entry::Vacant(slot) = spent_since.entry(span.1) {
+            slot.insert(
+                spending_by_top_category(household_id, span.1, start - Duration::days(1)).await?,
+            );
+        }
+        rollover_span.insert(*id, span);
+    }
 
     let mut envelopes: Vec<Envelope> = categories
         .into_iter()
@@ -171,15 +219,31 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
             let net_hist = spent_hist.get(&id).copied().unwrap_or_default();
             let chosen = stored_kind.as_deref().and_then(BudgetKind::parse);
             let kind = chosen.unwrap_or_else(|| infer_kind(net_now + net_hist));
+            let budget = budgets.get(&id).map(|(amount, _)| *amount);
+            let rollover =
+                kind.is_spending() && budgets.get(&id).is_some_and(|(_, since)| since.is_some());
+            let carried = match (rollover, budget, rollover_span.get(&id)) {
+                (true, Some(amount), Some((periods, from))) => {
+                    let net = spent_since
+                        .get(from)
+                        .and_then(|m| m.get(&id))
+                        .copied()
+                        .unwrap_or_default();
+                    carried_amount(*periods, amount, outcome(kind, net))
+                }
+                _ => Decimal::ZERO,
+            };
             Envelope {
                 category_id: id,
                 name,
                 color,
                 kind,
                 kind_chosen: chosen.is_some(),
-                budget: budgets.get(&id).copied(),
+                budget,
                 spent: outcome(kind, net_now),
                 suggested: suggest(outcome(kind, net_hist), periods_with_data),
+                rollover,
+                carried,
             }
         })
         .filter(|e| e.budget.is_some() || e.spent > Decimal::ZERO || e.suggested > Decimal::ZERO)
@@ -256,14 +320,19 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
 #[server]
 pub async fn set_budgets(amounts: Vec<BudgetAmount>) -> Result<(), ServerFnError> {
     let household_id = current_household_id().await?;
+    let today = chrono::Local::now().date_naive();
+    let config = crate::server_fns::budget_period::get_budget_period().await?;
+    let (period_start, _) = budget_period(config.as_ref(), today, 0);
     let mut tx = pool().begin().await.map_err(db_err)?;
 
     for BudgetAmount {
         category_id,
         amount,
         kind,
+        rollover,
     } in amounts
     {
+        let rollover = rollover && kind.is_spending();
         // Only the household's own top-level categories can carry a budget.
         let owned: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM categories \
@@ -293,13 +362,22 @@ pub async fn set_budgets(amounts: Vec<BudgetAmount>) -> Result<(), ServerFnError
                 .await
                 .map_err(db_err)?;
         } else {
+            // Switching rollover on starts counting from this period; keeping
+            // it on keeps the original start; switching it off forgets it.
             sqlx::query(
-                "INSERT INTO budgets (household_id, category_id, amount) VALUES ($1, $2, $3) \
-                 ON CONFLICT (household_id, category_id) DO UPDATE SET amount = EXCLUDED.amount",
+                "INSERT INTO budgets (household_id, category_id, amount, rollover, rollover_since) \
+                 VALUES ($1, $2, $3, $4, CASE WHEN $4 THEN $5::date END) \
+                 ON CONFLICT (household_id, category_id) DO UPDATE SET \
+                     amount = EXCLUDED.amount, \
+                     rollover = EXCLUDED.rollover, \
+                     rollover_since = CASE WHEN EXCLUDED.rollover \
+                         THEN COALESCE(budgets.rollover_since, EXCLUDED.rollover_since) END",
             )
             .bind(household_id)
             .bind(category_id)
             .bind(amount.round_dp(2))
+            .bind(rollover)
+            .bind(period_start)
             .execute(&mut *tx)
             .await
             .map_err(db_err)?;
@@ -353,6 +431,37 @@ mod tests {
         assert_eq!(outcome(BudgetKind::Fixed, d("-50")), d("0"));
         assert_eq!(BudgetKind::parse("savings"), Some(BudgetKind::Savings));
         assert_eq!(BudgetKind::parse("nope"), None);
+    }
+
+    #[test]
+    fn counts_rollover_periods_back_to_since() {
+        let today = date(2026, 12, 14);
+        // Switched on this month: nothing carried yet.
+        assert_eq!(rollover_periods(None, today, date(2026, 12, 1)), None);
+        // Switched on in September: Sep, Oct, Nov count.
+        assert_eq!(
+            rollover_periods(None, today, date(2026, 9, 1)),
+            Some((3, date(2026, 9, 1)))
+        );
+        // A mid-month start only counts the whole periods after it.
+        assert_eq!(
+            rollover_periods(None, today, date(2026, 9, 15)),
+            Some((2, date(2026, 10, 1)))
+        );
+        // Capped at ten years.
+        assert_eq!(
+            rollover_periods(None, today, date(1990, 1, 1)).map(|(n, _)| n),
+            Some(MAX_ROLLOVER_PERIODS as u32)
+        );
+    }
+
+    #[test]
+    fn carries_underspend_and_overspend() {
+        // 3 × 4 000 budgeted, 11 550 spent → 450 saved up.
+        assert_eq!(carried_amount(3, d("4000"), d("11550")), d("450"));
+        // 2 × 1 000 budgeted, 2 200 spent → 200 overspent.
+        assert_eq!(carried_amount(2, d("1000"), d("2200")), d("-200"));
+        assert_eq!(carried_amount(0, d("1000"), d("0")), d("0"));
     }
 
     #[test]
