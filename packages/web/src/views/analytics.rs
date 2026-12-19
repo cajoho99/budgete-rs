@@ -10,8 +10,8 @@ use dioxus::prelude::*;
 use rust_decimal::{prelude::ToPrimitive, Decimal};
 use std::collections::HashSet;
 use ui::{
-    fmt_amount, tx_amount_color, use_lang, Icon, PageHeader, Panel, SpendingChart, StatCard, Tone,
-    TransactionList,
+    fmt_amount, tx_amount_color, use_lang, Icon, PageHeader, Panel, SpendingChart, SpendingSeries,
+    StatCard, Tone, TransactionList,
 };
 use uuid::Uuid;
 
@@ -102,6 +102,42 @@ fn chart_periods(
     periods
 }
 
+/// Group the daily totals into salary periods clipped to the selected year.
+fn salary_chart_periods(
+    rows: Vec<SpendingOverTime>,
+    config: &BudgetPeriodConfig,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> Vec<SpendingOverTime> {
+    let mut rows = rows.into_iter().peekable();
+    let mut periods = Vec::new();
+    for offset in 0.. {
+        let (period_start, period_end) = period_containing(config, start, offset);
+        if period_start > end {
+            break;
+        }
+        // A shifted payday can start the next period before its nominal boundary.
+        if period_end < start {
+            continue;
+        }
+        let mut period = SpendingOverTime {
+            period_start: period_start.max(start),
+            expenses: Decimal::ZERO,
+            income: Decimal::ZERO,
+        };
+        while rows
+            .peek()
+            .is_some_and(|row| row.period_start <= period_end.min(end))
+        {
+            let row = rows.next().unwrap();
+            period.expenses += row.expenses;
+            period.income += row.income;
+        }
+        periods.push(period);
+    }
+    periods
+}
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -116,6 +152,7 @@ pub fn Analytics() -> Element {
     // Selected calendar year and month
     let mut sel_month = use_signal(|| today.month());
     let mut sel_year = use_signal(|| today.year());
+    let mut year_salary = use_signal(|| false);
 
     // Custom range state
     let mut custom_from = use_signal(|| default_from.to_string());
@@ -132,6 +169,7 @@ pub fn Analytics() -> Element {
         .and_then(|r| r.ok())
         .flatten()
         .unwrap_or_else(|| default_period(today));
+    let mut year_period_cfg = use_signal(|| initial_cfg.clone());
     let mut period_cfg = use_signal(|| initial_cfg);
     let mut period_offset = use_signal(|| 0i32);
     let mut save_msg: Signal<Option<String>> = use_signal(|| None);
@@ -186,7 +224,15 @@ pub fn Analytics() -> Element {
         FilterMode::Salary => (date_to() - date_from()).num_days() < 31,
         FilterMode::Year | FilterMode::Custom => false,
     });
-    let series_query = use_memo(move || (date_from(), date_to(), selected_group(), daily()));
+    let salary_year = use_memo(move || filter_mode() == FilterMode::Year && year_salary());
+    let series_query = use_memo(move || {
+        (
+            date_from(),
+            date_to(),
+            selected_group(),
+            daily() || salary_year(),
+        )
+    });
     let over_time_res = use_resource(move || {
         let query = series_query();
         async move {
@@ -345,6 +391,19 @@ pub fn Analytics() -> Element {
                         }
                     }
 
+                    if filter_mode() == FilterMode::Year {
+                        div { class: "form-field",
+                            label { class: "filter-label", r#for: "analytics-year-grouping", {l.t("Group by", "Gruppera per")} }
+                            select {
+                                id: "analytics-year-grouping",
+                                class: "input-std",
+                                onchange: move |e| year_salary.set(e.value() == "salary"),
+                                option { value: "calendar", selected: !year_salary(), {l.t("Calendar months", "Kalendermånader")} }
+                                option { value: "salary", selected: year_salary(), {l.t("Salary periods", "Löneperioder")} }
+                            }
+                        }
+                    }
+
                     // Custom range fields
                     if matches!(filter_mode(), FilterMode::Custom) {
                         div { class: "form-field",
@@ -491,8 +550,11 @@ pub fn Analytics() -> Element {
                                 onclick: move |_| {
                                     let cfg = period_cfg();
                                     spawn(async move {
-                                        match set_budget_period(cfg).await {
-                                            Ok(_) => save_msg.set(Some(l.t("Saved", "Sparat").to_string())),
+                                        match set_budget_period(cfg.clone()).await {
+                                            Ok(_) => {
+                                                year_period_cfg.set(cfg);
+                                                save_msg.set(Some(l.t("Saved", "Sparat").to_string()));
+                                            }
                                             Err(e) => {
                                                 save_msg.set(Some(format!("{}: {e}", l.t("Error", "Fel"))))
                                             }
@@ -591,26 +653,54 @@ pub fn Analytics() -> Element {
                         {l.t("Nothing to show for this period.", "Inget att visa för den här perioden.")}
                     }
                 },
-                Some(Ok(rows)) if daily() || filter_mode() == FilterMode::Year => {
-                    let is_daily = daily();
-                    let periods = chart_periods(rows, date_from(), date_to(), is_daily);
+                Some(Ok(rows)) if daily() => {
+                    let periods = chart_periods(rows, date_from(), date_to(), true);
+                    let has_income = periods.iter().any(|period| !period.income.is_zero());
                     rsx! {
                         Panel {
-                            title: if is_daily { l.t("Spending and income by day", "Utgifter och inkomster per dag") }
+                            title: l.t("Spending by day", "Utgifter per dag"),
+                            icon: "calendar",
+                            tone: Tone::Ice,
+                            SpendingChart { periods: periods.clone(), daily: true, series: SpendingSeries::Expenses }
+                        }
+                        if has_income {
+                            Panel {
+                                title: l.t("Income by day", "Inkomster per dag"),
+                                icon: "chart",
+                                tone: Tone::Ice,
+                                SpendingChart { periods, daily: true, series: SpendingSeries::Income }
+                            }
+                        }
+                    }
+                },
+                Some(Ok(rows)) if filter_mode() == FilterMode::Year => {
+                    let use_salary = salary_year();
+                    let periods = if use_salary {
+                        salary_chart_periods(rows, &year_period_cfg(), date_from(), date_to())
+                    } else {
+                        chart_periods(rows, date_from(), date_to(), false)
+                    };
+                    rsx! {
+                        Panel {
+                            title: if use_salary { l.t("Spending and income by salary period", "Utgifter och inkomster per löneperiod") }
                                    else { l.t("Spending and income by month", "Utgifter och inkomster per månad") },
                             icon: "calendar",
                             tone: Tone::Ice,
-                            SpendingChart { periods: periods.clone(), daily: is_daily }
-                        }
-                        if !is_daily {
-                            Panel {
-                                title: l.t("Net cash flow by month", "Nettoflöde per månad"),
-                                icon: "chart",
-                                tone: Tone::Ice,
-                                SpendingChart { periods: periods.clone(), daily: false, net: true }
+                            if use_salary {
+                                p { class: "field-hint",
+                                    {l.t("Salary periods are limited to dates within the selected year.", "Löneperioderna omfattar bara datum inom det valda året.")}
+                                }
                             }
-                            SpendingBreakdown { rows: periods, total_expenses, total_income }
+                            SpendingChart { periods: periods.clone(), daily: false, salary_periods: use_salary }
                         }
+                        Panel {
+                            title: if use_salary { l.t("Net cash flow by salary period", "Nettoflöde per löneperiod") }
+                                   else { l.t("Net cash flow by month", "Nettoflöde per månad") },
+                            icon: "chart",
+                            tone: Tone::Ice,
+                            SpendingChart { periods: periods.clone(), daily: false, salary_periods: use_salary, series: SpendingSeries::Net }
+                        }
+                        SpendingBreakdown { rows: periods, total_expenses, total_income, salary_periods: use_salary }
                     }
                 },
                 Some(Ok(rows)) if rows.len() == 1 || matches!(filter_mode(), FilterMode::Salary) => rsx! {},
@@ -851,19 +941,20 @@ fn SpendingBreakdown(
     rows: Vec<SpendingOverTime>,
     total_expenses: Decimal,
     total_income: Decimal,
+    #[props(default)] salary_periods: bool,
 ) -> Element {
     let l = use_lang();
     let net = total_income - total_expenses;
     rsx! {
         Panel {
-            title: l.t("Monthly breakdown", "Per månad"),
+            title: if salary_periods { l.t("Salary period breakdown", "Per löneperiod") } else { l.t("Monthly breakdown", "Per månad") },
             icon: "calendar",
             tone: Tone::Ice,
             div {
                 class: "time-table",
                 div {
                     class: "time-table__header",
-                    span { {l.t("Period", "Period")} }
+                    span { {if salary_periods { l.t("Period starts", "Perioden börjar") } else { l.t("Period", "Period") }} }
                     span { class: "time-table__header-r", {l.t("Money out", "Pengar ut")} }
                     span { class: "time-table__header-r", {l.t("Money in", "Pengar in")} }
                     span { class: "time-table__header-r", {l.t("Left over", "Kvar")} }
@@ -875,7 +966,7 @@ fn SpendingBreakdown(
                             div {
                                 key: "{row.period_start}",
                                 class: "time-table__row",
-                                span { class: "time-table__period", {row.period_start.format("%Y-%m").to_string()} }
+                                span { class: "time-table__period", {row.period_start.format(if salary_periods { "%Y-%m-%d" } else { "%Y-%m" }).to_string()} }
                                 span { class: "time-table__expense", "{fmt_amount(row.expenses)}" }
                                 span { class: "time-table__income",  "{fmt_amount(row.income)}" }
                                 span { class: "{net_class(row_net)}", "{fmt_amount(row_net)}" }
@@ -898,6 +989,62 @@ fn SpendingBreakdown(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn year_groups_daily_totals_at_shifted_paydays() {
+        let date = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+        let config = BudgetPeriodConfig {
+            unit: PeriodUnit::Month,
+            count: 1,
+            anchor: date(1, 25),
+            respect_red_days: true,
+        };
+        // January 25 falls on a Sunday, so the new period starts on Friday the 23rd.
+        let rows = vec![
+            SpendingOverTime {
+                period_start: date(1, 22),
+                expenses: Decimal::from(100),
+                income: Decimal::ZERO,
+            },
+            SpendingOverTime {
+                period_start: date(1, 23),
+                expenses: Decimal::ZERO,
+                income: Decimal::from(2000),
+            },
+            SpendingOverTime {
+                period_start: date(2, 1),
+                expenses: Decimal::from(50),
+                income: Decimal::ZERO,
+            },
+        ];
+        let periods = salary_chart_periods(rows, &config, date(1, 1), date(2, 2));
+        assert_eq!(periods.len(), 2);
+        assert_eq!(periods[0].period_start, date(1, 1));
+        assert_eq!(periods[0].expenses, Decimal::from(100));
+        assert_eq!(periods[1].period_start, date(1, 23));
+        assert_eq!(periods[1].expenses, Decimal::from(50));
+        assert_eq!(periods[1].income, Decimal::from(2000));
+    }
+
+    #[test]
+    fn year_starts_inside_a_period_shifted_into_december() {
+        let start = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+        let config = BudgetPeriodConfig {
+            unit: PeriodUnit::Month,
+            count: 1,
+            anchor: start.succ_opt().unwrap(),
+            respect_red_days: true,
+        };
+        let row = SpendingOverTime {
+            period_start: start,
+            expenses: Decimal::from(80),
+            income: Decimal::ZERO,
+        };
+        assert_eq!(
+            salary_chart_periods(vec![row.clone()], &config, start, start),
+            vec![row]
+        );
+    }
 
     #[test]
     fn chart_includes_days_without_transactions_across_months() {

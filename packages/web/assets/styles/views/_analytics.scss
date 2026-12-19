@@ -521,6 +521,10 @@ $cat-grid-gap: 22px;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(26px, 1fr);
+
+    &--salary {
+      grid-auto-columns: minmax(43px, 1fr);
+    }
   }
 
   &__period {

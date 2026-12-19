@@ -5,24 +5,37 @@ use rust_decimal::Decimal;
 
 use crate::{fmt_amount, use_lang};
 
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum SpendingSeries {
+    #[default]
+    CashFlow,
+    Expenses,
+    Income,
+    Net,
+}
+
 /// An interactive series of income and expense bars, or net bars around zero.
 #[component]
 pub fn SpendingChart(
     periods: Vec<SpendingOverTime>,
     daily: bool,
-    #[props(default)] net: bool,
+    #[props(default)] series: SpendingSeries,
+    #[props(default)] salary_periods: bool,
 ) -> Element {
     let l = use_lang();
     let mut selected = use_signal(|| None::<NaiveDate>);
+    let net = series == SpendingSeries::Net;
+    let show_expense = matches!(series, SpendingSeries::Expenses | SpendingSeries::CashFlow);
+    let show_income = matches!(series, SpendingSeries::Income | SpendingSeries::CashFlow);
+    let scale_value = |p: &SpendingOverTime| match series {
+        SpendingSeries::CashFlow => p.income.max(p.expenses),
+        SpendingSeries::Expenses => p.expenses,
+        SpendingSeries::Income => p.income,
+        SpendingSeries::Net => (p.income - p.expenses).abs(),
+    };
     let max = periods
         .iter()
-        .map(|p| {
-            if net {
-                (p.income - p.expenses).abs()
-            } else {
-                p.income.max(p.expenses)
-            }
-        })
+        .map(scale_value)
         .max()
         .unwrap_or_default()
         .max(Decimal::ONE);
@@ -30,11 +43,8 @@ pub fn SpendingChart(
     let active = periods
         .iter()
         .find(|p| Some(p.period_start) == selected_date)
-        .or_else(|| {
-            periods
-                .iter()
-                .rfind(|p| !p.expenses.is_zero() || !p.income.is_zero())
-        });
+        .or_else(|| periods.iter().rfind(|p| !scale_value(p).is_zero()))
+        .or_else(|| periods.last());
 
     let percent = |value: Decimal| ((value.abs() / max) * Decimal::ONE_HUNDRED).round_dp(2);
     let highest = fmt_amount(max);
@@ -52,11 +62,14 @@ pub fn SpendingChart(
                             {l.t("Net cash flow", "Nettoflöde")}
                             " {fmt_amount(p.income - p.expenses)}"
                         }
-                    } else {
+                    }
+                    if show_expense {
                         span { class: "spending-chart__key spending-chart__key--expense",
                             {l.t("Spending", "Utgifter")}
                             " {fmt_amount(p.expenses)}"
                         }
+                    }
+                    if show_income {
                         span { class: "spending-chart__key spending-chart__key--income",
                             {l.t("Income", "Inkomster")}
                             " {fmt_amount(p.income)}"
@@ -74,26 +87,37 @@ pub fn SpendingChart(
                 }
                 div { class: "spending-chart__scroll",
                     div {
-                        class: if net { "spending-chart__plot spending-chart__plot--net" } else { "spending-chart__plot" },
+                        class: "spending-chart__plot",
+                        class: if net { "spending-chart__plot--net" },
+                        class: if salary_periods { "spending-chart__plot--salary" },
                         for (index, p) in periods.iter().enumerate() {
                             {
                                 let date = p.period_start;
                                 let short = if daily {
                                     date.day().to_string()
+                                } else if salary_periods {
+                                    date.format("%d/%m").to_string()
                                 } else {
                                     l.month_name(date.month()).chars().take(3).collect()
                                 };
                                 let delta = p.income - p.expenses;
-                                let label = if net {
-                                    l.s(
+                                let label = match series {
+                                    SpendingSeries::Net => l.s(
                                         format!("{date}, net cash flow {}", fmt_amount(delta)),
                                         format!("{date}, nettoflöde {}", fmt_amount(delta)),
-                                    )
-                                } else {
-                                    l.s(
+                                    ),
+                                    SpendingSeries::Expenses => l.s(
+                                        format!("{date}, spending {}", fmt_amount(p.expenses)),
+                                        format!("{date}, utgifter {}", fmt_amount(p.expenses)),
+                                    ),
+                                    SpendingSeries::Income => l.s(
+                                        format!("{date}, income {}", fmt_amount(p.income)),
+                                        format!("{date}, inkomster {}", fmt_amount(p.income)),
+                                    ),
+                                    SpendingSeries::CashFlow => l.s(
                                         format!("{date}, spending {}, income {}", fmt_amount(p.expenses), fmt_amount(p.income)),
                                         format!("{date}, utgifter {}, inkomster {}", fmt_amount(p.expenses), fmt_amount(p.income)),
-                                    )
+                                    ),
                                 };
                                 rsx! {
                                     button {
@@ -116,8 +140,11 @@ pub fn SpendingChart(
                                                         i { class: "spending-chart__expense", height: "{percent(delta)}%" }
                                                     }
                                                 }
-                                            } else {
+                                            }
+                                            if show_expense {
                                                 i { class: "spending-chart__expense", height: "{percent(p.expenses)}%" }
+                                            }
+                                            if show_income {
                                                 i { class: "spending-chart__income", height: "{percent(p.income)}%" }
                                             }
                                         }

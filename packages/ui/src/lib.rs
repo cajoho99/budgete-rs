@@ -44,7 +44,7 @@ pub use moon_mood::{Mood, MoonMood};
 pub use navbar::{NavGroup, Navbar};
 pub use page::{PageHeader, Panel, Tile, Tone};
 pub use project_transaction_row::ProjectTransactionRow;
-pub use spending_chart::SpendingChart;
+pub use spending_chart::{SpendingChart, SpendingSeries};
 pub use stat_card::StatCard;
 pub use transaction_list::TransactionList;
 pub use transaction_queue_card::TransactionQueueCard;
