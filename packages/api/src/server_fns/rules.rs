@@ -13,15 +13,22 @@ fn db_err(e: sqlx::Error) -> ServerFnError {
     ServerFnError::new(e.to_string())
 }
 
-/// All of a household's rules as `(pattern, category_id)`, ready for
+#[cfg(feature = "server")]
+type LoadedRule = (String, Uuid, Option<Uuid>);
+
+/// All of a household's rules as `(pattern, category_id, for_user)`, ready for
 /// [`crate::rules::match_rule`]. Loaded once per import.
 #[cfg(feature = "server")]
-pub(crate) async fn load_rules(household_id: Uuid) -> Result<Vec<(String, Uuid)>, ServerFnError> {
-    sqlx::query_as("SELECT pattern, category_id FROM category_rules WHERE household_id = $1")
-        .bind(household_id)
-        .fetch_all(pool())
-        .await
-        .map_err(db_err)
+pub(crate) async fn load_rules(household_id: Uuid) -> Result<Vec<LoadedRule>, ServerFnError> {
+    sqlx::query_as(
+        "SELECT r.pattern, r.category_id, member.id FROM category_rules r
+         LEFT JOIN users member ON member.id = r.for_user AND member.household_id = r.household_id
+         WHERE r.household_id = $1",
+    )
+    .bind(household_id)
+    .fetch_all(pool())
+    .await
+    .map_err(db_err)
 }
 
 #[cfg(feature = "server")]
@@ -29,6 +36,7 @@ pub(crate) async fn load_rules(household_id: Uuid) -> Result<Vec<(String, Uuid)>
 struct RuleRow {
     id: Uuid,
     pattern: String,
+    for_user: Option<Uuid>,
     cat_id: Uuid,
     cat_name: String,
     cat_color: String,
@@ -42,6 +50,7 @@ impl From<RuleRow> for CategoryRule {
         CategoryRule {
             id: r.id,
             pattern: r.pattern,
+            for_user: r.for_user,
             category: Category {
                 id: r.cat_id,
                 name: r.cat_name,
@@ -59,10 +68,11 @@ pub async fn list_rules() -> Result<Vec<CategoryRule>, ServerFnError> {
     let household_id = current_household_id().await?;
     let rows: Vec<RuleRow> = sqlx::query_as(
         r#"
-        SELECT r.id, r.pattern, c.id AS cat_id, c.name AS cat_name, c.color AS cat_color,
+        SELECT r.id, r.pattern, member.id AS for_user, c.id AS cat_id, c.name AS cat_name, c.color AS cat_color,
                c.parent_id AS cat_parent_id, c.ignored AS cat_ignored
         FROM category_rules r
         JOIN categories c ON c.id = r.category_id
+        LEFT JOIN users member ON member.id = r.for_user AND member.household_id = r.household_id
         WHERE r.household_id = $1
         ORDER BY lower(r.pattern)
         "#,
@@ -80,6 +90,7 @@ pub async fn list_rules() -> Result<Vec<CategoryRule>, ServerFnError> {
 pub async fn create_rule(
     pattern: String,
     category_id: Uuid,
+    for_user: Option<Uuid>,
 ) -> Result<CategoryRule, ServerFnError> {
     let household_id = current_household_id().await?;
     let pattern = pattern.trim().to_string();
@@ -98,10 +109,15 @@ pub async fn create_rule(
         return Err(ServerFnError::new("unknown category"));
     }
 
+    if let Some(user) = for_user {
+        super::transactions::ensure_member(household_id, user).await?;
+    }
+
     let row: RuleRow = sqlx::query_as(crate::rules::UPSERT_RULE_SQL)
         .bind(household_id)
         .bind(&pattern)
         .bind(category_id)
+        .bind(for_user)
         .fetch_one(pool())
         .await
         .map_err(db_err)?;

@@ -100,6 +100,8 @@ pub struct CategoryRule {
     pub id: Uuid,
     pub pattern: String,
     pub category: Category,
+    #[serde(default)]
+    pub for_user: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -207,6 +209,9 @@ pub struct QueueState {
     /// rules rather than from earlier purchases.
     #[serde(default)]
     pub suggestion_from_rule: bool,
+    /// Recipient of the suggested rule, with None meaning shared.
+    #[serde(default)]
+    pub suggested_for_user: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

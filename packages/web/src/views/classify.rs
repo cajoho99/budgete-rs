@@ -154,6 +154,7 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
     // ── "Always sort this as …?" prompt ────────────────────────────────────
     let mut rule_prompt: Signal<Option<Category>> = use_signal(|| None);
     let mut rule_pattern = use_signal(String::new);
+    let mut rule_for_user = use_signal(|| None);
     let mut rule_error: Signal<Option<String>> = use_signal(|| None);
     let mut rule_saved: Signal<Option<String>> = use_signal(|| None);
 
@@ -165,6 +166,7 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
                 r.as_ref().is_ok_and(|s| {
                     s.suggestion_from_rule
                         && s.suggested_category.as_ref().map(|c| c.id) == Some(cat.id)
+                        && s.suggested_for_user == for_whom
                 })
             });
             let _ = classify_transaction(tx_id, Some(cat.id)).await;
@@ -178,6 +180,7 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
                 rule_prompt.set(None);
             } else {
                 rule_pattern.set(tx.description.trim().to_string());
+                rule_for_user.set(None);
                 rule_prompt.set(Some(cat));
             }
             queue_res.restart();
@@ -202,7 +205,7 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
             ));
             return;
         }
-        if let Err(e) = create_rule(pattern.clone(), cat.id).await {
+        if let Err(e) = create_rule(pattern.clone(), cat.id, rule_for_user()).await {
             rule_error.set(Some(e.to_string()));
             return;
         }
@@ -305,6 +308,11 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
                                 CategoryBadge { category: cat }
                                 "?"
                             }
+                            ui::RecipientSelect {
+                                id: "quick-rule-recipient",
+                                value: rule_for_user(),
+                                on_change: move |value| rule_for_user.set(value),
+                            }
                             p { class: "field-hint",
                                 {l.t(
                                     "Purchases whose description contains this text are sorted automatically. Shorten it to match more.",
@@ -360,6 +368,7 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
                                             categories: categories.clone(),
                                             suggested_category: state.suggested_category,
                                             suggestion_from_rule: state.suggestion_from_rule,
+                                            suggested_for_user: state.suggested_for_user,
                                             on_classify: EventHandler::new(on_classify),
                                             on_split: Some(EventHandler::new(move |tx| splitting.set(Some(tx)))),
                                         }

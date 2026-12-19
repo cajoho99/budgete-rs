@@ -20,6 +20,7 @@ pub fn TransactionQueueCard(
     /// The suggestion comes from one of the household's rules.
     #[props(default)]
     suggestion_from_rule: bool,
+    #[props(default)] suggested_for_user: Option<uuid::Uuid>,
     on_classify: EventHandler<(Transaction, Category, Option<uuid::Uuid>)>,
     /// Opens "Split purchase" for the card's transaction.
     #[props(default)]
@@ -28,7 +29,13 @@ pub fn TransactionQueueCard(
     let l = use_lang();
     let members = crate::use_members();
     // Who the purchase is for; shared unless chosen. Sent along with the category.
-    let mut for_whom: Signal<Option<uuid::Uuid>> = use_signal(|| transaction.for_user);
+    let mut for_whom: Signal<Option<uuid::Uuid>> = use_signal(|| {
+        if suggestion_from_rule {
+            suggested_for_user
+        } else {
+            transaction.for_user
+        }
+    });
     let amount = transaction.amount;
     let amount_color = if amount >= rust_decimal::Decimal::ZERO {
         "var(--income)"

@@ -23,6 +23,7 @@
     max-width: 320px;
   }
 
+  .form-field,
   .field-hint {
     margin: 0 0 10px;
   }
@@ -66,6 +67,7 @@
 
   &__row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 10px;
     padding: 10px 0;
@@ -85,6 +87,11 @@
 
   &__arrow {
     color: var(--text-dim);
+  }
+
+  &__recipient {
+    color: var(--text-muted);
+    font-size: 13px;
   }
 
   &__delete {

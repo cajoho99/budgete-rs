@@ -660,11 +660,18 @@ async fn spending_over_time_groups_by_month_and_day(pool: PgPool) {
 // ── auto-categorization rules ────────────────────────────────────────────────
 
 #[cfg(feature = "integration-tests")]
-async fn insert_rule(pool: &PgPool, household_id: Uuid, pattern: &str, category_id: Uuid) -> Uuid {
+async fn insert_rule(
+    pool: &PgPool,
+    household_id: Uuid,
+    pattern: &str,
+    category_id: Uuid,
+    for_user: Option<Uuid>,
+) -> Uuid {
     sqlx::query_scalar(api::rules::UPSERT_RULE_SQL)
         .bind(household_id)
         .bind(pattern)
         .bind(category_id)
+        .bind(for_user)
         .fetch_one(pool)
         .await
         .unwrap()
@@ -690,9 +697,17 @@ async fn rules_sort_unsorted_booked_transactions_longest_pattern_first(pool: PgP
     let fun = insert_category(&pool, hid, "Fun", "#444444").await;
     let other_food = insert_category(&pool, other, "Food", "#555555").await;
 
-    insert_rule(&pool, hid, "ica", groceries).await;
-    insert_rule(&pool, hid, "ICA Maxi", big_shop).await;
-    insert_rule(&pool, other, "ica", other_food).await;
+    let member: Uuid = sqlx::query_scalar(
+        "INSERT INTO users (provider, provider_id, household_id)
+         VALUES ('test', 'rule-member', $1) RETURNING id",
+    )
+    .bind(hid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    insert_rule(&pool, hid, "ica", groceries, None).await;
+    insert_rule(&pool, hid, "ICA Maxi", big_shop, Some(member)).await;
+    insert_rule(&pool, other, "ica", other_food, None).await;
 
     let d = date(2026, 3, 1);
     let maxi = insert_tx(&pool, hid, d, "ICA MAXI LINDHAGEN", dec("-900"), "r1").await;
@@ -729,6 +744,15 @@ async fn rules_sort_unsorted_booked_transactions_longest_pattern_first(pool: PgP
         "longest wins"
     );
     assert_eq!(category_of(&pool, nara).await, Some(groceries));
+    for (transaction, expected) in [(maxi, Some(member)), (nara, None), (sorted, None)] {
+        let recipient: Option<Uuid> =
+            sqlx::query_scalar("SELECT for_user FROM transactions WHERE id = $1")
+                .bind(transaction)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(recipient, expected);
+    }
     assert_eq!(category_of(&pool, netflix).await, None, "no rule matches");
     assert_eq!(
         category_of(&pool, sorted).await,
@@ -750,17 +774,26 @@ async fn rule_with_same_text_in_other_case_is_repointed(pool: PgPool) {
     let a = insert_category(&pool, hid, "A", "#111111").await;
     let b = insert_category(&pool, hid, "B", "#222222").await;
 
-    let first = insert_rule(&pool, hid, "Spotify", a).await;
-    let second = insert_rule(&pool, hid, "SPOTIFY", b).await;
+    let member: Uuid = sqlx::query_scalar(
+        "INSERT INTO users (provider, provider_id, household_id)
+         VALUES ('test', 'spotify-member', $1) RETURNING id",
+    )
+    .bind(hid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let first = insert_rule(&pool, hid, "Spotify", a, Some(member)).await;
+    let second = insert_rule(&pool, hid, "SPOTIFY", b, None).await;
     assert_eq!(first, second, "same rule updated, not duplicated");
 
-    let rows: Vec<(String, Uuid)> =
-        sqlx::query_as("SELECT pattern, category_id FROM category_rules WHERE household_id = $1")
-            .bind(hid)
-            .fetch_all(&pool)
-            .await
-            .unwrap();
-    assert_eq!(rows, vec![("SPOTIFY".to_string(), b)]);
+    let rows: Vec<(String, Uuid, Option<Uuid>)> = sqlx::query_as(
+        "SELECT pattern, category_id, for_user FROM category_rules WHERE household_id = $1",
+    )
+    .bind(hid)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(rows, vec![("SPOTIFY".to_string(), b, None)]);
 }
 
 // ── savings goals ────────────────────────────────────────────────────────────
