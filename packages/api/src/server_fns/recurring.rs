@@ -45,7 +45,7 @@ pub async fn get_recurring_charges() -> Result<Vec<RecurringCharge>, ServerFnErr
         SELECT t.date, t.description, -t.amount AS amount,
                c.id AS category_id, c.name AS category_name, c.color AS category_color,
                c.parent_id AS category_parent_id
-        FROM transactions t
+        FROM report_transactions t
         LEFT JOIN categories c ON c.id = t.category_id
         LEFT JOIN categories p ON p.id = c.parent_id
         WHERE t.household_id = $1

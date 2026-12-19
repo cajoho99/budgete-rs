@@ -32,7 +32,7 @@ pub async fn get_dashboard_stats() -> Result<DashboardStats, ServerFnError> {
         SELECT
             COALESCE(SUM(amount) FILTER (WHERE amount < 0), 0) AS expenses,
             COALESCE(SUM(amount) FILTER (WHERE amount > 0), 0) AS income
-        FROM transactions t
+        FROM report_transactions t
         LEFT JOIN categories c ON c.id = t.category_id
         WHERE t.household_id = $1 AND t.date >= $2 AND t.is_pending = false
           AND COALESCE(c.ignored, false) = false
@@ -48,7 +48,7 @@ pub async fn get_dashboard_stats() -> Result<DashboardStats, ServerFnError> {
         r#"
         SELECT
             COALESCE(SUM(amount) FILTER (WHERE amount < 0), 0) AS expenses
-        FROM transactions t
+        FROM report_transactions t
         LEFT JOIN categories c ON c.id = t.category_id
         WHERE t.household_id = $1 AND t.date >= $2 AND t.date < $3 AND t.is_pending = false
           AND COALESCE(c.ignored, false) = false
@@ -62,7 +62,7 @@ pub async fn get_dashboard_stats() -> Result<DashboardStats, ServerFnError> {
     .map_err(|e| ServerFnError::new(e.to_string()))?;
 
     let unprocessed: CountRow = sqlx::query_as(
-        "SELECT COUNT(*) AS count FROM transactions \
+        "SELECT COUNT(*) AS count FROM report_transactions \
          WHERE household_id = $1 AND category_id IS NULL AND is_pending = false AND (split_total IS NULL OR amount <> 0)",
     )
     .bind(household_id)
@@ -81,7 +81,7 @@ pub async fn get_dashboard_stats() -> Result<DashboardStats, ServerFnError> {
             p.color AS parent_color,
             ABS(SUM(t.amount)) AS expenses,
             0::numeric         AS income
-        FROM transactions t
+        FROM report_transactions t
         JOIN categories c ON c.id = t.category_id
         LEFT JOIN categories p ON c.parent_id = p.id
         WHERE t.household_id = $1 AND t.date >= $2 AND t.amount < 0 AND t.is_pending = false

@@ -43,7 +43,10 @@ fn compute_dedup_hash_for_row(source_str: &str, row: &crate::csv::ParsedRow) -> 
 
 /// Make sure `user` belongs to `household_id` before recording them as payer.
 #[cfg(feature = "server")]
-async fn ensure_member(household_id: uuid::Uuid, user: uuid::Uuid) -> Result<(), ServerFnError> {
+pub(super) async fn ensure_member(
+    household_id: uuid::Uuid,
+    user: uuid::Uuid,
+) -> Result<(), ServerFnError> {
     let ok: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND household_id = $2)",
     )
@@ -348,6 +351,7 @@ pub async fn import_csv(
                 &source_str,
                 &row.currency,
                 &dedup_hash,
+                paid_by,
             )
             .await
             .map_err(|e| ServerFnError::new(e.to_string()))?;
@@ -518,6 +522,10 @@ pub async fn create_transactions_bulk(
 ) -> Result<ImportResult, ServerFnError> {
     let household_id = current_household_id().await?;
     let db = pool();
+    let owners: std::collections::HashSet<_> = reqs.iter().filter_map(|req| req.paid_by).collect();
+    for owner in owners {
+        ensure_member(household_id, owner).await?;
+    }
 
     let mut imported: u32 = 0;
     let mut skipped: u32 = 0;
@@ -532,10 +540,7 @@ pub async fn create_transactions_bulk(
             skipped += 1;
             continue;
         }
-        let payer = match req.paid_by {
-            Some(user) if ensure_member(household_id, user).await.is_ok() => Some(user),
-            _ => me,
-        };
+        let payer = req.paid_by.or(me);
 
         let is_pending = req.date.is_none();
         let dedup_hash = compute_dedup_hash(&req.source, req.date, &req.description, req.amount);
@@ -615,7 +620,9 @@ pub async fn get_transactions(
             c.name     AS category_name,
             c.color    AS category_color,
             c.parent_id AS category_parent_id,
-            c.ignored  AS category_ignored
+            c.ignored  AS category_ignored,
+            EXISTS (SELECT 1 FROM transaction_links l
+                    WHERE l.incoming_id = t.id OR l.outgoing_id = t.id) AS is_linked
         FROM transactions t
         LEFT JOIN categories c ON c.id = t.category_id
         LEFT JOIN users pu ON pu.id = t.paid_by
@@ -629,6 +636,8 @@ pub async fn get_transactions(
             ))
             AND ($5::date IS NULL OR t.date >= $5)
             AND ($6::date IS NULL OR t.date <= $6)
+            AND (NOT ($2::boolean OR $7::boolean)
+                 OR EXISTS (SELECT 1 FROM report_transactions r WHERE r.id = t.id))
             AND ($7::boolean = false OR COALESCE(c.ignored, false) = false)
         ORDER BY t.date DESC NULLS LAST, t.created_at DESC
         "#,
@@ -654,7 +663,10 @@ pub async fn update_transaction(
     req: crate::models::UpdateTransactionRequest,
 ) -> Result<crate::models::Transaction, ServerFnError> {
     let household_id = current_household_id().await?;
-    let db = pool();
+    let mut db = pool()
+        .begin()
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
 
     // Fetch the current row so we can apply partial updates.
     let current: TransactionRow = sqlx::query_as(
@@ -681,12 +693,12 @@ pub async fn update_transaction(
         LEFT JOIN categories c ON c.id = t.category_id
         LEFT JOIN users pu ON pu.id = t.paid_by
         LEFT JOIN users fu ON fu.id = t.for_user
-        WHERE t.id = $1 AND t.household_id = $2
+        WHERE t.id = $1 AND t.household_id = $2 FOR UPDATE OF t
         "#,
     )
     .bind(req.id)
     .bind(household_id)
-    .fetch_one(db)
+    .fetch_one(&mut *db)
     .await
     .map_err(|e| ServerFnError::new(e.to_string()))?;
 
@@ -723,7 +735,7 @@ pub async fn update_transaction(
         .bind(payer.for_user)
         .bind(req.id)
         .bind(household_id)
-        .execute(db)
+        .execute(&mut *db)
         .await
         .map_err(|e| ServerFnError::new(e.to_string()))?;
     }
@@ -768,7 +780,7 @@ pub async fn update_transaction(
     .bind(&new_dedup_hash)
     .bind(req.id)
     .bind(household_id)
-    .fetch_one(db)
+    .fetch_one(&mut *db)
     .await
     .map_err(|e| {
         if e.to_string().contains("duplicate") || e.to_string().contains("unique") {
@@ -778,6 +790,9 @@ pub async fn update_transaction(
         }
     })?;
 
+    db.commit()
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
     Ok(updated.into())
 }
 
@@ -866,7 +881,7 @@ pub async fn get_queue_state(
     };
 
     let remaining: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM transactions \
+        "SELECT COUNT(*) FROM report_transactions \
          WHERE household_id = $1 AND category_id IS NULL AND is_pending = false AND (split_total IS NULL OR amount <> 0) \
            AND ($2::uuid IS NULL OR paid_by = $2)",
     )
@@ -896,7 +911,7 @@ pub async fn get_queue_state(
             c.color    AS category_color,
             c.parent_id AS category_parent_id,
             c.ignored  AS category_ignored
-        FROM transactions t
+        FROM report_transactions t
         LEFT JOIN categories c ON c.id = t.category_id
         LEFT JOIN users pu ON pu.id = t.paid_by
         LEFT JOIN users fu ON fu.id = t.for_user

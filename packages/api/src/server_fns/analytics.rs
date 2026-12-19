@@ -35,7 +35,7 @@ pub async fn get_spending_by_category(
             p.color AS parent_color,
             SUM(CASE WHEN t.amount < 0 THEN -t.amount ELSE 0::numeric END) AS expenses,
             SUM(CASE WHEN t.amount > 0 THEN  t.amount ELSE 0::numeric END) AS income
-        FROM transactions t
+        FROM report_transactions t
         JOIN categories c ON t.category_id = c.id
         LEFT JOIN categories p ON c.parent_id = p.id
         WHERE t.household_id = $1
@@ -74,25 +74,13 @@ pub async fn get_spending_by_category(
         .collect())
 }
 
-/// Expenses and income for the current household aggregated by calendar month for
-/// the given date range, optionally scoped to a project. Both `expenses` and
-/// `income` are positive values.
-#[server]
-pub async fn get_spending_over_time(
-    date_from: NaiveDate,
-    date_to: NaiveDate,
-    group_id: Option<Uuid>,
-) -> Result<Vec<SpendingOverTime>, ServerFnError> {
-    let household_id = current_household_id().await?;
-    let db = pool();
-
-    let rows: Vec<OverTimeRow> = sqlx::query_as(
-        r#"
+/// Shared by the series endpoint and its database tests.
+pub const SPENDING_OVER_TIME_SQL: &str = r#"
         SELECT
-            TO_CHAR(DATE_TRUNC('month', t.date), 'YYYY-MM') AS period_label,
+            DATE_TRUNC($5, t.date::timestamp)::date AS period_start,
             SUM(CASE WHEN t.amount < 0 THEN -t.amount ELSE 0::numeric END) AS expenses,
             SUM(CASE WHEN t.amount > 0 THEN  t.amount ELSE 0::numeric END) AS income
-        FROM transactions t
+        FROM report_transactions t
         LEFT JOIN categories c ON c.id = t.category_id
         WHERE t.household_id = $1
           AND t.date >= $2
@@ -103,22 +91,37 @@ pub async fn get_spending_over_time(
                 SELECT 1 FROM transaction_groups tg
                 WHERE tg.transaction_id = t.id AND tg.group_id = $4
               ))
-        GROUP BY DATE_TRUNC('month', t.date)
-        ORDER BY DATE_TRUNC('month', t.date)
-        "#,
-    )
-    .bind(household_id)
-    .bind(date_from)
-    .bind(date_to)
-    .bind(group_id)
-    .fetch_all(db)
-    .await
-    .map_err(|e| ServerFnError::new(e.to_string()))?;
+        GROUP BY 1
+        ORDER BY 1
+        "#;
+
+/// Expenses and income for the current household aggregated by calendar day or month for
+/// the given date range, optionally scoped to a project. Both `expenses` and
+/// `income` are positive values.
+#[server]
+pub async fn get_spending_over_time(
+    date_from: NaiveDate,
+    date_to: NaiveDate,
+    group_id: Option<Uuid>,
+    daily: bool,
+) -> Result<Vec<SpendingOverTime>, ServerFnError> {
+    let household_id = current_household_id().await?;
+    let db = pool();
+
+    let rows: Vec<OverTimeRow> = sqlx::query_as(SPENDING_OVER_TIME_SQL)
+        .bind(household_id)
+        .bind(date_from)
+        .bind(date_to)
+        .bind(group_id)
+        .bind(if daily { "day" } else { "month" })
+        .fetch_all(db)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
 
     Ok(rows
         .into_iter()
         .map(|r| SpendingOverTime {
-            period_label: r.period_label,
+            period_start: r.period_start,
             expenses: r.expenses,
             income: r.income,
         })
@@ -143,7 +146,7 @@ pub async fn get_spending_by_person(
             COALESCE(p.color, c.color) AS top_color,
             t.for_user,
             -SUM(t.amount)             AS spent
-        FROM transactions t
+        FROM report_transactions t
         JOIN categories c ON t.category_id = c.id
         LEFT JOIN categories p ON c.parent_id = p.id
         WHERE t.household_id = $1

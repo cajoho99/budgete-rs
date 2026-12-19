@@ -583,7 +583,7 @@ async fn dashboard_excludes_ignored_categories(pool: PgPool) {
 
 #[cfg(feature = "integration-tests")]
 #[sqlx::test]
-async fn spending_over_time_groups_by_calendar_month(pool: PgPool) {
+async fn spending_over_time_groups_by_month_and_day(pool: PgPool) {
     let hid = create_household(&pool).await;
 
     insert_tx(
@@ -623,33 +623,38 @@ async fn spending_over_time_groups_by_calendar_month(pool: PgPool) {
     )
     .await;
 
-    let rows: Vec<(String, Decimal, Decimal)> = sqlx::query_as(
-        "SELECT \
-           TO_CHAR(DATE_TRUNC('month', t.date), 'YYYY-MM') AS period_label, \
-           SUM(CASE WHEN t.amount < 0 THEN -t.amount ELSE 0::numeric END) AS expenses, \
-           SUM(CASE WHEN t.amount > 0 THEN  t.amount ELSE 0::numeric END) AS income \
-         FROM transactions t \
-         LEFT JOIN categories c ON c.id = t.category_id \
-         WHERE t.household_id = $1 AND t.date >= $2 AND t.date <= $3 \
-           AND t.is_pending = false \
-           AND COALESCE(c.ignored, false) = false \
-         GROUP BY DATE_TRUNC('month', t.date) \
-         ORDER BY DATE_TRUNC('month', t.date)",
-    )
-    .bind(hid)
-    .bind(date(2026, 1, 1))
-    .bind(date(2026, 12, 31))
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-
-    assert_eq!(rows.len(), 2);
-    assert_eq!(rows[0].0, "2026-01");
-    assert_eq!(rows[0].1, dec("300.00"), "January expenses");
-    assert_eq!(rows[0].2, dec("0"), "January income");
-    assert_eq!(rows[1].0, "2026-02");
-    assert_eq!(rows[1].1, dec("150.00"), "February expenses");
-    assert_eq!(rows[1].2, dec("3000.00"), "February income");
+    let fetch = |bucket: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_as::<_, (NaiveDate, Decimal, Decimal)>(
+                api::server_fns::analytics::SPENDING_OVER_TIME_SQL,
+            )
+            .bind(hid)
+            .bind(date(2026, 1, 1))
+            .bind(date(2026, 12, 31))
+            .bind(None::<Uuid>)
+            .bind(bucket)
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    assert_eq!(
+        fetch("month").await,
+        vec![
+            (date(2026, 1, 1), dec("300"), dec("0")),
+            (date(2026, 2, 1), dec("150"), dec("3000")),
+        ]
+    );
+    assert_eq!(
+        fetch("day").await,
+        vec![
+            (date(2026, 1, 10), dec("100"), dec("0")),
+            (date(2026, 1, 20), dec("200"), dec("0")),
+            (date(2026, 2, 5), dec("150"), dec("0")),
+            (date(2026, 2, 15), dec("0"), dec("3000")),
+        ]
+    );
 }
 
 // ── auto-categorization rules ────────────────────────────────────────────────
@@ -900,4 +905,183 @@ async fn goal_cannot_link_both_category_and_project(pool: PgPool) {
     .execute(&pool)
     .await;
     assert!(result.is_err());
+}
+
+#[cfg(all(feature = "integration-tests", feature = "server"))]
+#[sqlx::test]
+async fn matches_partial_repayments_and_internal_transfers(pool: PgPool) {
+    use api::{server_fns::links::save_transaction_link, TransactionLink};
+
+    let household = create_household(&pool).await;
+    let other = create_household(&pool).await;
+    let day = date(2026, 12, 19);
+    let outlay_category = insert_category(&pool, household, "Outlays", "#123456").await;
+    let savings = insert_category(&pool, household, "Savings", "#123456").await;
+    let outlay = insert_tx(&pool, household, day, "Dinner", dec("-600"), "outlay").await;
+    let first = insert_tx(&pool, household, day, "Swish A", dec("200"), "first").await;
+    let second = insert_tx(&pool, household, day, "Swish B", dec("200"), "second").await;
+    let excess = insert_tx(&pool, household, day, "Swish C", dec("201"), "excess").await;
+    let debit = insert_tx(&pool, household, day, "Savings out", dec("-500"), "debit").await;
+    let credit = insert_tx(&pool, household, day, "Savings in", dec("500"), "credit").await;
+    let foreign = insert_tx(&pool, other, day, "Foreign", dec("200"), "foreign").await;
+
+    sqlx::query("UPDATE categories SET budget_kind = 'outlay', ignored = true WHERE id = $1")
+        .bind(outlay_category)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE categories SET budget_kind = 'savings' WHERE id = $1")
+        .bind(savings)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE transactions SET category_id = $1 WHERE id = $2")
+        .bind(outlay_category)
+        .bind(outlay)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE transactions SET category_id = $1 WHERE id IN ($2, $3)")
+        .bind(savings)
+        .bind(debit)
+        .bind(credit)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO savings_goals (household_id, name, target_amount, category_id, start_date)
+         VALUES ($1, 'Buffer', 1000, $2, $3)",
+    )
+    .bind(household)
+    .bind(savings)
+    .bind(day)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let repayment = |incoming_id| TransactionLink {
+        incoming_id,
+        outgoing_id: outlay,
+        is_transfer: false,
+    };
+    for payment in [first, second] {
+        save_transaction_link(&pool, household, repayment(payment))
+            .await
+            .unwrap();
+    }
+    for payment in [first, excess, foreign] {
+        assert!(save_transaction_link(&pool, household, repayment(payment))
+            .await
+            .is_err());
+    }
+    // A matched payment that was already categorized as Outlays counts once.
+    sqlx::query("UPDATE transactions SET category_id = $1 WHERE id = $2")
+        .bind(outlay_category)
+        .bind(first)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let balance: Decimal =
+        sqlx::query_scalar("SELECT SUM(amount) FROM outlay_transactions WHERE household_id = $1")
+            .bind(household)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(balance, dec("-200"));
+
+    let transfer = |incoming_id| TransactionLink {
+        incoming_id,
+        outgoing_id: debit,
+        is_transfer: true,
+    };
+    assert!(save_transaction_link(&pool, household, transfer(excess))
+        .await
+        .is_err());
+    save_transaction_link(&pool, household, transfer(credit))
+        .await
+        .unwrap();
+    let report_ids: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM report_transactions WHERE household_id = $1")
+            .bind(household)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(report_ids, vec![excess]);
+
+    use sqlx::Row;
+    let saved: Decimal = sqlx::query(api::goals::LIST_GOALS_SQL)
+        .bind(household)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+        .get("saved");
+    assert_eq!(saved, dec("500"));
+
+    assert!(
+        sqlx::query("UPDATE transactions SET amount = 450 WHERE id = $1")
+            .bind(credit)
+            .execute(&pool)
+            .await
+            .is_err()
+    );
+    sqlx::query("DELETE FROM transactions WHERE id = $1")
+        .bind(debit)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let restored: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM report_transactions WHERE id = $1)")
+            .bind(credit)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(restored);
+}
+
+#[cfg(feature = "integration-tests")]
+#[sqlx::test]
+async fn bank_confirmation_respects_the_selected_account_owner(pool: PgPool) {
+    use api::wallet::{BANK_CONFIRMATION_CANDIDATE_SQL, MATCH_DAYS_AFTER, MATCH_DAYS_BEFORE};
+
+    let household = create_household(&pool).await;
+    let day = date(2026, 12, 19);
+    let insert_owner = |name| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, Uuid>(
+                "INSERT INTO users (provider, provider_id, name, household_id)
+                 VALUES ('test', $1, $1, $2) RETURNING id",
+            )
+            .bind(name)
+            .bind(household)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let first = insert_owner("First").await;
+    let second = insert_owner("Second").await;
+    let first_purchase = insert_tx(&pool, household, day, "Coffee", dec("-80"), "first").await;
+    let second_purchase = insert_tx(&pool, household, day, "Lunch", dec("-80"), "second").await;
+    for (purchase, owner) in [(first_purchase, first), (second_purchase, second)] {
+        sqlx::query("UPDATE transactions SET source = 'wallet', paid_by = $1 WHERE id = $2")
+            .bind(owner)
+            .bind(purchase)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let candidate = sqlx::query_scalar::<_, Uuid>(BANK_CONFIRMATION_CANDIDATE_SQL)
+        .bind(household)
+        .bind("wallet")
+        .bind(dec("-80"))
+        .bind(day)
+        .bind(MATCH_DAYS_AFTER as i32)
+        .bind(MATCH_DAYS_BEFORE as i32)
+        .bind("SEK")
+        .bind(second)
+        .fetch_optional(&pool)
+        .await
+        .unwrap();
+    assert_eq!(candidate, Some(second_purchase));
 }

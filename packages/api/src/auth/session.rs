@@ -94,6 +94,8 @@ pub async fn ensure_local_household() -> Result<(), sqlx::Error> {
 // Database operations
 // ---------------------------------------------------------------------------
 
+pub(crate) const LOCAL_MEMBER_PROVIDER: &str = "local-household-member";
+
 /// Find or create a user from OAuth provider data.  Returns the user's UUID.
 pub(crate) async fn upsert_user(
     provider: &str,
@@ -101,6 +103,9 @@ pub(crate) async fn upsert_user(
     email: Option<&str>,
     name: Option<&str>,
 ) -> Result<Uuid, sqlx::Error> {
+    if provider == LOCAL_MEMBER_PROVIDER {
+        return Err(sqlx::Error::Protocol("Reserved OAuth provider name".into()));
+    }
     let db = pool();
     let id: Uuid = sqlx::query_scalar(
         r#"

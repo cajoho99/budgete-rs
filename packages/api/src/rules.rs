@@ -22,6 +22,7 @@ FROM (
      AND strpos(lower(tx.description), lower(r.pattern)) > 0
     WHERE tx.household_id = $1
       AND tx.category_id IS NULL
+      AND EXISTS (SELECT 1 FROM report_transactions r WHERE r.id = tx.id)
       AND (tx.split_total IS NULL OR tx.amount <> 0)
       AND tx.is_pending = false
     ORDER BY tx.id, length(r.pattern) DESC, lower(r.pattern) COLLATE "C"

@@ -21,6 +21,7 @@ pub struct TxMenuAction {
     pub on_delete: EventHandler<Uuid>,
     /// Opens "Split purchase" for this row, when the view supports it.
     pub on_split: Option<EventHandler<Transaction>>,
+    pub on_link: Option<EventHandler<Transaction>>,
 }
 
 // ── Edit modal ────────────────────────────────────────────────────────────────
@@ -231,6 +232,7 @@ pub fn TransactionRow(
     transaction: Transaction,
     classify_action: Option<ClassifyAction>,
     menu_action: Option<TxMenuAction>,
+    link_label: Option<String>,
 ) -> Element {
     let amount = transaction.amount;
     let amount_color = tx_amount_color(amount);
@@ -256,6 +258,9 @@ pub fn TransactionRow(
             // Description
             span { class: "tx-row__desc",
                 "{transaction.description}"
+                if let Some(label) = link_label {
+                    span { class: "tx-row__part", "{label}" }
+                }
                 if transaction.split_of.is_some() {
                     span { class: "tx-row__part", {l.t("part", "del")} }
                 }
@@ -365,6 +370,20 @@ pub fn TransactionRow(
                                             }
                                         },
                                         {l.t("Split purchase", "Dela upp köp")}
+                                    }
+                                }
+                                if let Some(link) = action.on_link.filter(|_| !transaction.amount.is_zero()) {
+                                    button {
+                                        class: "tx-kebab__item",
+                                        r#type: "button",
+                                        onclick: {
+                                            let tx = transaction.clone();
+                                            move |_| {
+                                                *menu_open.write() = false;
+                                                link.call(tx.clone());
+                                            }
+                                        },
+                                        {l.t("Match transaction", "Matcha transaktion")}
                                     }
                                 }
                                 button {

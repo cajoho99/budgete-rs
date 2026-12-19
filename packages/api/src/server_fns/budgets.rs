@@ -130,6 +130,9 @@ async fn spending_by_top_category(
           AND t.is_pending = false
           AND c.ignored = false
           AND COALESCE(p.ignored, false) = false
+          AND NOT EXISTS (SELECT 1 FROM transaction_links l WHERE l.incoming_id = t.id)
+          AND NOT EXISTS (SELECT 1 FROM transaction_links l WHERE l.outgoing_id = t.id
+                          AND (NOT l.is_transfer OR COALESCE(p.budget_kind, c.budget_kind, '') <> 'savings'))
         GROUP BY 1
         "#,
     )
@@ -160,7 +163,7 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
 
     // Only average over earlier periods the household actually has data for.
     let first_date: Option<NaiveDate> = sqlx::query_scalar(
-        "SELECT MIN(date) FROM transactions WHERE household_id = $1 AND is_pending = false",
+        "SELECT MIN(date) FROM report_transactions WHERE household_id = $1 AND is_pending = false",
     )
     .bind(household_id)
     .fetch_one(db)
@@ -261,7 +264,7 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
     let income: Decimal = sqlx::query_scalar(
         r#"
         SELECT COALESCE(SUM(t.amount), 0)
-        FROM transactions t
+        FROM report_transactions t
         LEFT JOIN categories c ON c.id = t.category_id
         LEFT JOIN categories p ON p.id = c.parent_id
         WHERE t.household_id = $1 AND t.date BETWEEN $2 AND $3 AND t.amount > 0
@@ -279,7 +282,7 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
     let (unsorted_count, unsorted_spent): (i64, Decimal) = sqlx::query_as(
         r#"
         SELECT COUNT(*), COALESCE(-SUM(amount) FILTER (WHERE amount < 0), 0)
-        FROM transactions
+        FROM report_transactions
         WHERE household_id = $1 AND category_id IS NULL AND is_pending = false AND (split_total IS NULL OR amount <> 0)
         "#,
     )
@@ -289,16 +292,9 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
     .map_err(db_err)?;
 
     let outlay_balance: Decimal = sqlx::query_scalar(
-        r#"
-        SELECT COALESCE(SUM(t.amount), 0)
-        FROM transactions t
-        JOIN categories c ON c.id = t.category_id
-        LEFT JOIN categories p ON p.id = c.parent_id
-        WHERE t.household_id = $1 AND (c.budget_kind = $2 OR p.budget_kind = $2)
-        "#,
+        "SELECT COALESCE(SUM(amount), 0) FROM outlay_transactions WHERE household_id = $1",
     )
     .bind(household_id)
-    .bind(crate::server_fns::split::OUTLAY_KIND)
     .fetch_one(db)
     .await
     .map_err(db_err)?;

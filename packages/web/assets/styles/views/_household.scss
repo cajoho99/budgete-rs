@@ -399,3 +399,14 @@
     }
   }
 }
+
+@media (max-width: 640px) {
+  .applepay__tokens li {
+    flex-wrap: wrap;
+
+    .form-field {
+      flex-basis: 100%;
+      order: 1;
+    }
+  }
+}

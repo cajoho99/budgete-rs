@@ -67,6 +67,8 @@ pub(crate) struct TransactionRow {
     pub category_color: Option<String>,
     pub category_parent_id: Option<uuid::Uuid>,
     pub category_ignored: Option<bool>,
+    #[sqlx(default)]
+    pub is_linked: bool,
 }
 
 #[cfg(feature = "server")]
@@ -93,6 +95,7 @@ impl From<TransactionRow> for Transaction {
             paid_by_name: r.paid_by_name,
             for_user: r.for_user,
             for_user_name: r.for_user_name,
+            is_linked: r.is_linked,
         }
     }
 }
@@ -132,7 +135,7 @@ pub(crate) struct CategorySpendRow {
 #[cfg(feature = "server")]
 #[derive(sqlx::FromRow)]
 pub(crate) struct OverTimeRow {
-    pub period_label: String,
+    pub period_start: chrono::NaiveDate,
     pub expenses: rust_decimal::Decimal,
     pub income: rust_decimal::Decimal,
 }

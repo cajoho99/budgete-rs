@@ -246,8 +246,8 @@ fn OutlayCard(balance: Decimal) -> Element {
                 }
                 small {
                     {l.t(
-                        "Outlays don't count in the budget. Sort the Swish payments you get back under Outlays.",
-                        "Utlägg räknas inte i budgeten. Sortera Swish-betalningarna du får tillbaka under Utlägg.",
+                        "In History, use Match transaction to connect each Swish repayment to its outlay.",
+                        "I Historik kan ni välja Matcha transaktion för att koppla varje Swish-återbetalning till sitt utlägg.",
                     )}
                 }
             }
@@ -344,9 +344,9 @@ fn section_totals(envelopes: &[Envelope], kind: BudgetKind) -> (Decimal, Decimal
         })
 }
 
-/// "Skillnad": positive is good. Costs: budget − actual. Income: actual − budget.
+/// Positive means costs are under budget or income and savings are above target.
 fn difference(kind: BudgetKind, budget: Decimal, actual: Decimal) -> Decimal {
-    if kind == BudgetKind::Income {
+    if matches!(kind, BudgetKind::Income | BudgetKind::Savings) {
         actual - budget
     } else {
         budget - actual
@@ -1153,6 +1153,14 @@ mod tests {
         );
         assert_eq!(
             difference(BudgetKind::Income, d("30000"), d("32000")),
+            d("2000")
+        );
+        assert_eq!(
+            fmt_signed_kr(difference(BudgetKind::Savings, d("10000"), d("2000"))),
+            "−8\u{202f}000 kr"
+        );
+        assert_eq!(
+            difference(BudgetKind::Savings, d("10000"), d("12000")),
             d("2000")
         );
         assert_eq!(fmt_signed_kr(d("656")), "+656 kr");

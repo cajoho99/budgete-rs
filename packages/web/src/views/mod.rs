@@ -12,6 +12,7 @@ mod projects;
 mod recurring;
 mod rules;
 mod split;
+mod transaction_links;
 mod transactions;
 mod upload;
 

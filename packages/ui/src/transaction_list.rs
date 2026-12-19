@@ -1,5 +1,6 @@
-use api::models::Transaction;
+use api::models::{Transaction, TransactionLink};
 use dioxus::prelude::*;
+use std::collections::HashMap;
 
 use crate::i18n::use_lang;
 use crate::transaction_row::{ClassifyAction, TransactionRow, TxMenuAction};
@@ -12,6 +13,7 @@ pub fn TransactionList(
     classify_action: Option<ClassifyAction>,
     /// If provided, each row will show a kebab menu with Edit / Delete actions.
     menu_action: Option<TxMenuAction>,
+    #[props(default)] links: Vec<TransactionLink>,
 ) -> Element {
     let l = use_lang();
     if transactions.is_empty() {
@@ -20,6 +22,15 @@ pub fn TransactionList(
         };
     }
 
+    let linked: HashMap<_, _> = links
+        .iter()
+        .flat_map(|link| {
+            [
+                (link.incoming_id, link.is_transfer),
+                (link.outgoing_id, link.is_transfer),
+            ]
+        })
+        .collect();
     rsx! {
         div {
             class: "tx-list",
@@ -39,6 +50,9 @@ pub fn TransactionList(
                     key: "{tx.id}",
                     transaction: tx.clone(),
                     classify_action: classify_action.clone(),
+                    link_label: linked.get(&tx.id).map(|transfer| {
+                        if *transfer { l.t("Transfer", "Överföring") } else { l.t("Repayment", "Återbetalning") }.to_string()
+                    }),
                     menu_action: menu_action.clone(),
                 }
             }

@@ -37,6 +37,8 @@ pub fn Upload() -> Element {
     let me = members.iter().find(|m| m.is_me).map(|m| m.id);
     let mut paid_by: Signal<Option<Option<uuid::Uuid>>> = use_signal(|| None);
     let chosen_payer = paid_by().unwrap_or(me);
+    let mut manual_owner = use_signal(|| None);
+    let chosen_manual_owner = manual_owner().or(me);
 
     // When the source dropdown changes, update the source and re-run the preview
     // if a file has already been loaded, so the counts reflect the new format.
@@ -139,7 +141,8 @@ pub fn Upload() -> Element {
     };
 
     // Manual creation handlers.
-    let on_single_submit = move |req: CreateTransactionRequest| async move {
+    let on_single_submit = move |mut req: CreateTransactionRequest| async move {
+        req.paid_by = chosen_manual_owner;
         error.set(None);
         result.set(None);
         manual_result.set(None);
@@ -152,7 +155,10 @@ pub fn Upload() -> Element {
         loading.set(false);
     };
 
-    let on_bulk_submit = move |reqs: Vec<CreateTransactionRequest>| async move {
+    let on_bulk_submit = move |mut reqs: Vec<CreateTransactionRequest>| async move {
+        for req in &mut reqs {
+            req.paid_by = chosen_manual_owner;
+        }
         error.set(None);
         result.set(None);
         manual_result.set(None);
@@ -177,6 +183,14 @@ pub fn Upload() -> Element {
                     "Bring in a file from your bank, or type purchases in by hand. Afterwards you sort them under Sort purchases.",
                     "Läs in en fil från banken, eller skriv in köp för hand. Sedan sorterar ni dem under Sortera köp.",
                 ),
+            }
+
+            if members.len() == 1 {
+                p { class: "field-hint",
+                    {l.t("To record purchases for someone else, add them in ", "För att registrera någon annans köp, lägg till personen under ")}
+                    Link { to: crate::Route::HouseholdSettings {}, {l.t("Household", "Hushåll")} }
+                    "."
+                }
             }
 
             // ── Bank file import ────────────────────────────────────────────
@@ -211,19 +225,13 @@ pub fn Upload() -> Element {
                         }
                     }
                 }
-                if !members.is_empty() {
-                    div { class: "upload-owner",
-                        div { class: "form-field",
-                            label { class: "form-label", {l.t("Whose card or account?", "Vems kort eller konto?")} }
-                            select {
-                                class: "input-std input-std--full",
-                                onchange: move |e| paid_by.set(Some(uuid::Uuid::parse_str(&e.value()).ok())),
-                                for m in members.iter() {
-                                    option { value: "{m.id}", selected: chosen_payer == Some(m.id), "{m.short_name()}" }
-                                }
-                                option { value: "", selected: chosen_payer.is_none(), {l.t("Don't know / mixed", "Vet inte / blandat")} }
-                            }
-                        }
+                div { class: "upload-owner",
+                    ui::AccountOwner {
+                        id: "import-owner",
+                        owner: chosen_payer,
+                        allow_unknown: true,
+                        disabled: loading(),
+                        on_change: move |owner| paid_by.set(Some(owner)),
                     }
                 }
                 p { class: "field-hint",
@@ -340,6 +348,14 @@ pub fn Upload() -> Element {
                     }
                 }
 
+                div { class: "upload-owner",
+                    ui::AccountOwner {
+                        id: "manual-owner",
+                        owner: chosen_manual_owner,
+                        disabled: loading(),
+                        on_change: move |owner| manual_owner.set(owner),
+                    }
+                }
                 match active_tab() {
                     ManualTab::Single => rsx! {
                         ManualTransactionForm {

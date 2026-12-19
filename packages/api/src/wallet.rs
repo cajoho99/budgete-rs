@@ -87,6 +87,15 @@ pub fn dates_match(wallet_date: NaiveDate, bank_date: NaiveDate) -> bool {
 #[cfg(feature = "server")]
 pub use server::*;
 
+/// Candidate for bank confirmation, scoped by household, currency and known payer.
+pub const BANK_CONFIRMATION_CANDIDATE_SQL: &str = "SELECT id FROM transactions \
+             WHERE household_id = $1 AND source = $2 AND split_of IS NULL \
+               AND COALESCE(split_total, amount) = $3 \
+               AND date BETWEEN $4 - $5::int AND $4 + $6::int \
+               AND currency = $7 AND ($8::uuid IS NULL OR paid_by = $8) \
+             ORDER BY ABS(date - $4), created_at \
+             LIMIT 1 FOR UPDATE";
+
 #[cfg(feature = "server")]
 mod server {
     use super::*;
@@ -147,9 +156,10 @@ mod server {
     ) -> Result<Option<(Uuid, Option<String>, Uuid)>, sqlx::Error> {
         sqlx::query_as(
             "UPDATE api_tokens t SET last_used_at = NOW() \
-             FROM users u \
-             WHERE t.token_hash = $1 AND u.id = t.user_id AND u.household_id IS NOT NULL \
-             RETURNING u.household_id, t.base_url, u.id",
+             FROM users u, users payer \
+             WHERE t.token_hash = $1 AND u.id = t.user_id \
+               AND payer.id = COALESCE(t.paid_by, u.id) AND payer.household_id = u.household_id \
+             RETURNING u.household_id, t.base_url, payer.id",
         )
         .bind(hash_token(token))
         .fetch_optional(pool())
@@ -302,23 +312,20 @@ mod server {
         source: &str,
         currency: &str,
         dedup_hash: &str,
+        paid_by: Option<Uuid>,
     ) -> Result<bool, sqlx::Error> {
-        let candidate: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM transactions \
-             WHERE household_id = $1 AND source = $2 AND split_of IS NULL \
-               AND COALESCE(split_total, amount) = $3 \
-               AND date BETWEEN $4 - $5::int AND $4 + $6::int \
-             ORDER BY ABS(date - $4), created_at \
-             LIMIT 1",
-        )
-        .bind(household_id)
-        .bind(WALLET_SOURCE)
-        .bind(amount)
-        .bind(date)
-        .bind(MATCH_DAYS_AFTER as i32)
-        .bind(MATCH_DAYS_BEFORE as i32)
-        .fetch_optional(pool())
-        .await?;
+        let mut tx = pool().begin().await?;
+        let candidate: Option<Uuid> = sqlx::query_scalar(super::BANK_CONFIRMATION_CANDIDATE_SQL)
+            .bind(household_id)
+            .bind(WALLET_SOURCE)
+            .bind(amount)
+            .bind(date)
+            .bind(MATCH_DAYS_AFTER as i32)
+            .bind(MATCH_DAYS_BEFORE as i32)
+            .bind(currency)
+            .bind(paid_by)
+            .fetch_optional(&mut *tx)
+            .await?;
 
         let Some(id) = candidate else {
             return Ok(false);
@@ -333,7 +340,7 @@ mod server {
         .bind(source)
         .bind(currency)
         .bind(dedup_hash)
-        .execute(pool())
+        .execute(&mut *tx)
         .await?;
         // Parts split off a live purchase follow it to the bank's date and source.
         sqlx::query(
@@ -343,8 +350,9 @@ mod server {
         .bind(date)
         .bind(source)
         .bind(currency)
-        .execute(pool())
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(true)
     }
 

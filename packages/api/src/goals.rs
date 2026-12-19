@@ -17,6 +17,8 @@ SELECT g.id, g.name, g.target_amount, g.target_date, g.start_date,
            LEFT JOIN categories tc ON tc.id = t.category_id
            WHERE t.household_id = g.household_id
              AND t.is_pending = false
+             AND NOT EXISTS (SELECT 1 FROM transaction_links l
+                             WHERE l.incoming_id = t.id OR (NOT l.is_transfer AND l.outgoing_id = t.id))
              AND t.date >= g.start_date
              AND (
                  (g.category_id IS NOT NULL

@@ -4,6 +4,8 @@
 //! access here. The `web` crate is responsible for fetching data and passing
 //! it down.
 
+mod account_owner;
+pub use account_owner::AccountOwner;
 pub mod budget;
 mod bulk_tx_form;
 mod bulk_tx_paste;
@@ -19,6 +21,7 @@ mod moon_mood;
 mod navbar;
 mod page;
 mod project_transaction_row;
+mod spending_chart;
 mod stat_card;
 mod transaction_list;
 mod transaction_queue_card;
@@ -41,6 +44,7 @@ pub use moon_mood::{Mood, MoonMood};
 pub use navbar::{NavGroup, Navbar};
 pub use page::{PageHeader, Panel, Tile, Tone};
 pub use project_transaction_row::ProjectTransactionRow;
+pub use spending_chart::SpendingChart;
 pub use stat_card::StatCard;
 pub use transaction_list::TransactionList;
 pub use transaction_queue_card::TransactionQueueCard;

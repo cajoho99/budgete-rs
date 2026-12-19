@@ -4,7 +4,27 @@ use ui::{use_lang, PageHeader, Panel, Tone};
 
 #[component]
 pub fn HouseholdSettings() -> Element {
-    let info = use_server_future(get_household_info)?;
+    let mut info = use_server_future(get_household_info)?;
+    let local = use_server_future(api::get_is_local_mode)?;
+    let mut members = use_context::<ui::MembersContext>();
+    let mut member_name = use_signal(String::new);
+    let mut member_error = use_signal(|| None::<String>);
+    let mut member_busy = use_signal(|| false);
+    let add_member = move |_| async move {
+        member_busy.set(true);
+        member_error.set(None);
+        match api::add_local_household_member(member_name()).await {
+            Ok(()) => {
+                member_name.set(String::new());
+                if let Ok(updated) = get_household_info().await {
+                    members.set(updated.members);
+                }
+                info.restart();
+            }
+            Err(e) => member_error.set(Some(e.to_string())),
+        }
+        member_busy.set(false);
+    };
     let mut copied = use_signal(|| false);
     let mut regen_loading = use_signal(|| false);
     let mut regen_error = use_signal(|| Option::<String>::None);
@@ -153,6 +173,29 @@ pub fn HouseholdSettings() -> Element {
                                             }
                                         }
                                     }
+                                }
+                            }
+                            if matches!(local(), Some(Ok(true))) {
+                                div { class: "form-field",
+                                    label { class: "form-label", r#for: "local-member-name",
+                                        {l.t("Name for purchases and imports", "Namn för köp och importer")}
+                                    }
+                                    input {
+                                        id: "local-member-name",
+                                        class: "input-std",
+                                        value: member_name(),
+                                        maxlength: "80",
+                                        oninput: move |e| member_name.set(e.value()),
+                                    }
+                                }
+                                button {
+                                    class: "btn-ghost",
+                                    disabled: member_busy() || member_name().trim().is_empty(),
+                                    onclick: add_member,
+                                    {l.t("Add household member", "Lägg till hushållsmedlem")}
+                                }
+                                if let Some(message) = member_error() {
+                                    p { class: "form-error", role: "alert", "{message}" }
                                 }
                             }
                         }

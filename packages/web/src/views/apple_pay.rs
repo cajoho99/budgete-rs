@@ -11,6 +11,9 @@ const ENDPOINT_PATH: &str = "/api/wallet/transactions";
 pub fn ApplePayPanel() -> Element {
     let l = use_lang();
     let mut tokens = use_resource(list_wallet_tokens);
+    let mut owner = use_signal(|| None);
+    let me = ui::use_members().iter().find(|m| m.is_me).map(|m| m.id);
+    let chosen_owner = owner().or(me);
     let mut name = use_signal(|| "iPhone".to_string());
     let mut new_token = use_signal(|| None::<String>);
     let mut busy = use_signal(|| false);
@@ -45,7 +48,7 @@ pub fn ApplePayPanel() -> Element {
             busy.set(true);
             error.set(None);
             let origin = endpoint().strip_suffix(ENDPOINT_PATH).map(str::to_string);
-            match create_wallet_token(name(), origin).await {
+            match create_wallet_token(name(), origin, chosen_owner).await {
                 Ok(t) => {
                     new_token.set(Some(t));
                     copied.set(None);
@@ -76,6 +79,12 @@ pub fn ApplePayPanel() -> Element {
 
             // ── Step 1: a personal key ──────────────────────────────────
             h3 { class: "applepay__step", span { "1" } {l.t("Create your personal key", "Skapa din personliga nyckel")} }
+            ui::AccountOwner {
+                id: "apple-pay-owner",
+                owner: chosen_owner,
+                disabled: busy(),
+                on_change: move |value| owner.set(value),
+            }
             div { class: "applepay__create",
                 input {
                     class: "input-std",
@@ -129,6 +138,22 @@ pub fn ApplePayPanel() -> Element {
                                             None => l.t("Not used yet", "Inte använd än").to_string(),
                                         }
                                     }
+                                }
+                                ui::AccountOwner {
+                                    id: format!("apple-pay-owner-{}", t.id),
+                                    owner: Some(t.paid_by),
+                                    disabled: busy(),
+                                    on_change: move |value| async move {
+                                        if let Some(payer) = value {
+                                            busy.set(true);
+                                            error.set(None);
+                                            match api::set_wallet_token_payer(t.id, payer).await {
+                                                Ok(()) => tokens.restart(),
+                                                Err(e) => error.set(Some(e.to_string())),
+                                            }
+                                            busy.set(false);
+                                        }
+                                    },
                                 }
                                 button {
                                     class: "btn-danger btn-danger--xs",

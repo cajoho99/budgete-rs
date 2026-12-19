@@ -149,3 +149,31 @@ fn generate_invite_code() -> String {
         bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]
     )
 }
+
+/// Add an attribution profile to a local household without creating a login.
+#[server]
+pub async fn add_local_household_member(name: String) -> Result<(), ServerFnError> {
+    if !crate::config::config().local_mode {
+        return Err(ServerFnError::new(
+            "Invite members through Household settings.",
+        ));
+    }
+    let household = crate::auth::session::current_household_id().await?;
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err(ServerFnError::new(
+            "Enter a name between 1 and 80 characters.",
+        ));
+    }
+    sqlx::query(
+        "INSERT INTO users (provider, provider_id, name, household_id) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(crate::auth::session::LOCAL_MEMBER_PROVIDER)
+    .bind(uuid::Uuid::new_v4().to_string())
+    .bind(name)
+    .bind(household)
+    .execute(pool())
+    .await
+    .map_err(|e| ServerFnError::new(e.to_string()))?;
+    Ok(())
+}

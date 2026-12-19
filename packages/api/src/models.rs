@@ -62,13 +62,15 @@ pub struct Transaction {
     /// Display name of `for_user`.
     #[serde(default)]
     pub for_user_name: Option<String>,
+    /// A matched transfer or outlay repayment excluded from spending reports.
+    #[serde(default)]
+    pub is_linked: bool,
 }
 
 impl Transaction {
-    /// Returns `true` when this transaction belongs to an ignored category and
-    /// should be excluded from totals and analytics aggregations.
+    /// Whether this transaction should be excluded from spending and income totals.
     pub fn is_ignored(&self) -> bool {
-        self.category.as_ref().is_some_and(|c| c.is_ignored())
+        self.is_linked || self.category.as_ref().is_some_and(|c| c.is_ignored())
     }
 }
 
@@ -184,7 +186,7 @@ pub struct CategorySpend {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SpendingOverTime {
-    pub period_label: String,
+    pub period_start: NaiveDate,
     pub expenses: Decimal,
     pub income: Decimal,
 }
@@ -410,6 +412,7 @@ pub struct BudgetAmount {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct WalletToken {
     pub id: Uuid,
+    pub paid_by: Uuid,
     pub name: String,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub last_used_at: Option<chrono::DateTime<chrono::Utc>>,
@@ -511,4 +514,17 @@ pub struct GoalInput {
     pub group_id: Option<Uuid>,
     /// Count money from this date; today when `None` on create, unchanged on update.
     pub start_date: Option<NaiveDate>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TransactionLink {
+    pub incoming_id: Uuid,
+    pub outgoing_id: Uuid,
+    pub is_transfer: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TransactionLinks {
+    pub links: Vec<TransactionLink>,
+    pub outlay_categories: Vec<Uuid>,
 }

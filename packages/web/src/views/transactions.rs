@@ -2,7 +2,9 @@ use api::models::{Category, Transaction, TransactionFilter, UpdateTransactionReq
 use api::{
     classify_transaction, delete_transaction, get_transactions, list_categories, update_transaction,
 };
+use chrono::NaiveDate;
 use dioxus::prelude::*;
+use std::collections::BTreeSet;
 use ui::{use_lang, ClassifyAction, Icon, PageHeader, Panel, Tone, TransactionList, TxMenuAction};
 
 use crate::Route;
@@ -14,6 +16,14 @@ pub fn Transactions() -> Element {
     let mut transactions_res =
         use_resource(|| async { get_transactions(TransactionFilter::default()).await });
     let mut categories_res = use_resource(list_categories);
+    let mut links_res = use_resource(api::list_transaction_links);
+    let mut linking = use_signal(|| None::<Transaction>);
+    let mut action_error = use_signal(|| None::<String>);
+    let mut search = use_signal(String::new);
+    let mut source_filter = use_signal(String::new);
+    let mut category_filter = use_signal(String::new);
+    let mut date_from = use_signal(String::new);
+    let mut date_to = use_signal(String::new);
     let mut splitting = use_signal(|| None::<Transaction>);
     // Filters: who paid ("" = everyone, "none" = unknown, or a user id) and
     // who it was for ("" = everything, "shared", or a user id).
@@ -24,18 +34,24 @@ pub fn Transactions() -> Element {
     let categories: Vec<Category> = categories_res().and_then(|r| r.ok()).unwrap_or_default();
 
     let on_classify = move |(tx, cat): (Transaction, Option<Category>)| async move {
-        let _ = classify_transaction(tx.id, cat.map(|c| c.id)).await;
+        action_error.set(
+            classify_transaction(tx.id, cat.map(|c| c.id))
+                .await
+                .err()
+                .map(|e| e.to_string()),
+        );
         transactions_res.restart();
     };
 
     let on_edit = move |req: UpdateTransactionRequest| async move {
-        let _ = update_transaction(req).await;
+        action_error.set(update_transaction(req).await.err().map(|e| e.to_string()));
         transactions_res.restart();
     };
 
     let on_delete = move |id: Uuid| async move {
-        let _ = delete_transaction(id).await;
+        action_error.set(delete_transaction(id).await.err().map(|e| e.to_string()));
         transactions_res.restart();
+        links_res.restart();
     };
 
     rsx! {
@@ -45,8 +61,8 @@ pub fn Transactions() -> Element {
                 eyebrow: l.t("All money in and out", "Alla pengar in och ut"),
                 title: l.t("History", "Historik"),
                 subtitle: l.t(
-                    "Every purchase and payment, newest first. Change the category right in the list, or use ··· to edit or remove.",
-                    "Alla köp och inbetalningar, nyast först. Byt kategori direkt i listan, eller använd ··· för att ändra eller ta bort.",
+                    "Find purchases and payments, change categories, or use ··· to match a repayment or transfer.",
+                    "Hitta köp och inbetalningar, byt kategori eller använd ··· för att matcha en återbetalning eller överföring.",
                 ),
                 Link { to: Route::Upload {}, class: "btn-ghost tx-head-action",
                     Icon { name: "upload" }
@@ -54,15 +70,36 @@ pub fn Transactions() -> Element {
                 }
             }
 
+            if let Some(message) = action_error() {
+                p { class: "form-error", role: "alert", "{message}" }
+            }
             match transactions_res() {
                 None => rsx! { p { class: "empty-state", {l.t("Loading…", "Laddar…")} } },
                 Some(Err(e)) => rsx! { p { class: "text-error", "{l.t(\"Error\", \"Fel\")}: {e}" } },
                 Some(Ok(all_txs)) => {
                     let pf = payer_filter();
                     let ff = for_filter();
+                    let query = search().trim().to_lowercase();
+                    let source = source_filter();
+                    let category = category_filter();
+                    let start = date_from().parse::<NaiveDate>().ok();
+                    let end = date_to().parse::<NaiveDate>().ok();
+                    let sources: BTreeSet<_> = all_txs.iter().filter(|t| !t.is_pending).map(|t| t.source.as_str()).collect();
+                    let linked = links_res().and_then(Result::ok);
                     let txs: Vec<Transaction> = all_txs
-                        .into_iter()
+                        .iter()
                         .filter(|tx| !tx.is_pending)
+                        .filter(|tx| query.is_empty() || tx.description.to_lowercase().contains(&query))
+                        .filter(|tx| source.is_empty() || tx.source == source)
+                        .filter(|tx| start.is_none_or(|date| tx.date.is_some_and(|d| d >= date)))
+                        .filter(|tx| end.is_none_or(|date| tx.date.is_some_and(|d| d <= date)))
+                        .filter(|tx| match category.as_str() {
+                            "" => true,
+                            "none" => tx.category.is_none(),
+                            id => tx.category.as_ref().is_some_and(|c| {
+                                c.id.to_string() == id || c.parent_id.is_some_and(|p| p.to_string() == id)
+                            }),
+                        })
                         .filter(|tx| match pf.as_str() {
                             "" => true,
                             "none" => tx.paid_by.is_none(),
@@ -73,6 +110,7 @@ pub fn Transactions() -> Element {
                             "shared" => tx.for_user.is_none(),
                             id => tx.for_user.map(|u| u.to_string()).as_deref() == Some(id),
                         })
+                        .cloned()
                         .collect();
                     let count = txs.len();
                     rsx! {
@@ -108,8 +146,65 @@ pub fn Transactions() -> Element {
                                     {l.s(format!("{count} in total"), format!("{count} totalt"))}
                                 }
                             },
+                            div { class: "history-filters",
+                                label { class: "form-field history-filters__search",
+                                    span { class: "form-label", {l.t("Search descriptions", "Sök beskrivningar")} }
+                                    input {
+                                        class: "input-std",
+                                        r#type: "search",
+                                        value: search(),
+                                        oninput: move |e| search.set(e.value()),
+                                    }
+                                }
+                                label { class: "form-field",
+                                    span { class: "form-label", {l.t("Source", "Källa")} }
+                                    select {
+                                        class: "input-std",
+                                        value: source,
+                                        onchange: move |e| source_filter.set(e.value()),
+                                        option { value: "", {l.t("All sources", "Alla källor")} }
+                                        for bank in sources {
+                                            option { value: bank, {ui::format::source_label(l, bank)} }
+                                        }
+                                    }
+                                }
+                                label { class: "form-field",
+                                    span { class: "form-label", {l.t("Category", "Kategori")} }
+                                    select {
+                                        class: "input-std",
+                                        value: category,
+                                        onchange: move |e| category_filter.set(e.value()),
+                                        option { value: "", {l.t("All categories", "Alla kategorier")} }
+                                        option { value: "none", {l.t("Unsorted", "Osorterade")} }
+                                        for c in &categories {
+                                            option { key: "{c.id}", value: "{c.id}", "{c.name}" }
+                                        }
+                                    }
+                                }
+                                label { class: "form-field",
+                                    span { class: "form-label", {l.t("From date", "Från datum")} }
+                                    input {
+                                        class: "input-std",
+                                        r#type: "date",
+                                        value: date_from(),
+                                        max: date_to(),
+                                        oninput: move |e| date_from.set(e.value()),
+                                    }
+                                }
+                                label { class: "form-field",
+                                    span { class: "form-label", {l.t("To date", "Till datum")} }
+                                    input {
+                                        class: "input-std",
+                                        r#type: "date",
+                                        value: date_to(),
+                                        min: date_from(),
+                                        oninput: move |e| date_to.set(e.value()),
+                                    }
+                                }
+                            }
                             TransactionList {
                                 transactions: txs,
+                                links: linked.as_ref().map(|state| state.links.clone()).unwrap_or_default(),
                                 classify_action: Some(ClassifyAction {
                                     categories: categories.clone(),
                                     on_classify: EventHandler::new(on_classify),
@@ -117,8 +212,27 @@ pub fn Transactions() -> Element {
                                 menu_action: Some(TxMenuAction {
                                     on_edit: EventHandler::new(on_edit),
                                     on_delete: EventHandler::new(on_delete),
+                                    on_link: Some(EventHandler::new(move |tx: Transaction| linking.set(Some(tx)))),
                                     on_split: Some(EventHandler::new(move |tx: Transaction| splitting.set(Some(tx)))),
                                 }),
+                            }
+                        }
+                        if let Some(transaction) = linking() {
+                            match links_res() {
+                                Some(Ok(state)) => rsx! {
+                                    super::transaction_links::TransactionLinkDialog {
+                                        transaction,
+                                        transactions: all_txs.clone(),
+                                        state,
+                                        on_change: move |_| links_res.restart(),
+                                        on_close: move |_| linking.set(None),
+                                    }
+                                },
+                                Some(Err(e)) => rsx! {
+                                    p { class: "form-error", role: "alert", "{e}" }
+                                    button { class: "btn-ghost", onclick: move |_| links_res.restart(), {l.t("Retry", "Försök igen")} }
+                                },
+                                None => rsx! { p { role: "status", {l.t("Loading matches…", "Laddar matchningar…")} } },
                             }
                         }
                     }
