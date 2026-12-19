@@ -63,7 +63,7 @@ pub async fn get_dashboard_stats() -> Result<DashboardStats, ServerFnError> {
 
     let unprocessed: CountRow = sqlx::query_as(
         "SELECT COUNT(*) AS count FROM transactions \
-         WHERE household_id = $1 AND category_id IS NULL AND is_pending = false",
+         WHERE household_id = $1 AND category_id IS NULL AND is_pending = false AND (split_total IS NULL OR amount <> 0)",
     )
     .bind(household_id)
     .fetch_one(db)

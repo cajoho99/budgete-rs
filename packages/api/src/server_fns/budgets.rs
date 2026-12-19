@@ -280,7 +280,7 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
         r#"
         SELECT COUNT(*), COALESCE(-SUM(amount) FILTER (WHERE amount < 0), 0)
         FROM transactions
-        WHERE household_id = $1 AND category_id IS NULL AND is_pending = false
+        WHERE household_id = $1 AND category_id IS NULL AND is_pending = false AND (split_total IS NULL OR amount <> 0)
         "#,
     )
     .bind(household_id)

@@ -12,8 +12,7 @@ use {crate::auth::session::current_household_id, crate::db::pool};
 /// `categories.budget_kind` of the Utlägg section.
 pub const OUTLAY_KIND: &str = "outlay";
 
-/// Check a split before touching the database: every part positive, and
-/// something left on the original purchase.
+/// Check that positive, cent-precision parts fit within the purchase.
 pub fn validate_split(total: Decimal, parts: &[SplitPart]) -> Result<Decimal, &'static str> {
     if parts.is_empty() {
         return Err("Add at least one part.");
@@ -21,9 +20,12 @@ pub fn validate_split(total: Decimal, parts: &[SplitPart]) -> Result<Decimal, &'
     if parts.iter().any(|p| p.amount <= Decimal::ZERO) {
         return Err("Every part needs an amount above zero.");
     }
+    if parts.iter().any(|p| p.amount != p.amount.round_dp(2)) {
+        return Err("Each part can have at most two decimal places.");
+    }
     let sum: Decimal = parts.iter().map(|p| p.amount).sum();
-    if sum >= total.abs() {
-        return Err("The parts must add up to less than the whole purchase.");
+    if sum > total.abs() {
+        return Err("The parts must add up to no more than the whole purchase.");
     }
     Ok(sum)
 }
@@ -109,7 +111,7 @@ pub async fn split_transaction(id: Uuid, parts: Vec<SplitPart>) -> Result<(), Se
         )
         .bind(date)
         .bind(&description)
-        .bind(sign * part.amount.round_dp(2))
+        .bind(sign * part.amount)
         .bind(&source)
         .bind(&currency)
         .bind(format!("{dedup_hash}#part#{}", Uuid::new_v4().simple()))
@@ -130,7 +132,7 @@ pub async fn split_transaction(id: Uuid, parts: Vec<SplitPart>) -> Result<(), Se
          WHERE id = $1",
     )
     .bind(id)
-    .bind(sign * sum.round_dp(2))
+    .bind(sign * sum)
     .execute(&mut *tx)
     .await
     .map_err(db_err)?;
@@ -247,7 +249,11 @@ mod tests {
         );
         assert!(validate_split(d("-800"), &[]).is_err());
         assert!(validate_split(d("-800"), &[part("0")]).is_err());
-        assert!(validate_split(d("-800"), &[part("800")]).is_err());
+        assert_eq!(
+            validate_split(d("-800"), &[part("500.25"), part("299.75")]),
+            Ok(d("800"))
+        );
+        assert!(validate_split(d("-800"), &[part("0.001")]).is_err());
         assert!(validate_split(d("-800"), &[part("500"), part("400")]).is_err());
     }
 }

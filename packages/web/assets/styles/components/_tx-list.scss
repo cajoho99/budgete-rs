@@ -270,7 +270,7 @@ $tx-cols-mobile: 75px minmax(0, 1fr) auto;
   .tx-row {
     grid-template-columns: $tx-cols-tablet;
 
-    &__source {
+    &__who {
       display: none;
     }
   }
@@ -334,6 +334,8 @@ $tx-cols-mobile: 75px minmax(0, 1fr) auto;
 
 .split-dialog {
   max-width: 520px;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
 
   &__what {
     margin: -4px 0 0;
@@ -421,9 +423,14 @@ $tx-cols-mobile: 75px minmax(0, 1fr) auto;
 
     li {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 110px auto;
+      grid-template-columns: minmax(0, 1fr) minmax(72px, 110px) auto;
       gap: 8px;
       align-items: center;
+    }
+
+    .input-std {
+      min-width: 0;
+      width: 100%;
     }
   }
 
@@ -490,4 +497,9 @@ $tx-cols-mobile: 75px minmax(0, 1fr) auto;
   .tx-filter {
     max-width: 120px;
   }
+}
+
+.split-dialog__fill {
+  grid-column: 2 / -1;
+  justify-self: start;
 }

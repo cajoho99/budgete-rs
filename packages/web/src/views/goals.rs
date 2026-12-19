@@ -236,8 +236,8 @@ pub fn Goals() -> Element {
                                 }
                                 p { class: "field-hint",
                                     {l.t(
-                                        "Sort the money you put aside into this category (or one of its subcategories).",
-                                        "Sortera pengarna ni lägger undan i den här kategorin (eller en av dess underkategorier).",
+                                        "Categorize the outgoing transfer (negative) here or in a subcategory to increase progress. Categorize money moved back (positive) here to reduce progress.",
+                                        "Sortera den utgående överföringen (negativ) här eller i en underkategori för att öka sparandet. Sortera pengar som förs tillbaka (positiva) här för att minska sparandet.",
                                     )}
                                 }
                             },

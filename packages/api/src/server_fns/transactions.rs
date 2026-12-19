@@ -621,7 +621,7 @@ pub async fn get_transactions(
         LEFT JOIN users pu ON pu.id = t.paid_by
         LEFT JOIN users fu ON fu.id = t.for_user
         WHERE t.household_id = $1
-            AND ($2::boolean = false OR t.category_id IS NULL)
+            AND ($2::boolean = false OR (t.category_id IS NULL AND (t.split_total IS NULL OR t.amount <> 0)))
             AND ($3::uuid IS NULL OR t.category_id = $3)
             AND ($4::uuid IS NULL OR EXISTS (
                 SELECT 1 FROM transaction_groups tg
@@ -867,7 +867,7 @@ pub async fn get_queue_state(
 
     let remaining: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM transactions \
-         WHERE household_id = $1 AND category_id IS NULL AND is_pending = false \
+         WHERE household_id = $1 AND category_id IS NULL AND is_pending = false AND (split_total IS NULL OR amount <> 0) \
            AND ($2::uuid IS NULL OR paid_by = $2)",
     )
     .bind(household_id)
@@ -900,7 +900,7 @@ pub async fn get_queue_state(
         LEFT JOIN categories c ON c.id = t.category_id
         LEFT JOIN users pu ON pu.id = t.paid_by
         LEFT JOIN users fu ON fu.id = t.for_user
-        WHERE t.household_id = $1 AND t.category_id IS NULL AND t.is_pending = false
+        WHERE t.household_id = $1 AND t.category_id IS NULL AND t.is_pending = false AND (t.split_total IS NULL OR t.amount <> 0)
           AND ($3::uuid IS NULL OR t.paid_by = $3)
         ORDER BY (t.id = $2) DESC NULLS LAST, t.date ASC NULLS LAST, t.created_at ASC
         LIMIT 4

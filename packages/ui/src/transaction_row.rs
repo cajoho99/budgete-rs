@@ -279,6 +279,7 @@ pub fn TransactionRow(
             if let Some(ref action) = classify_action {
                 select {
                     class: "tx-row__classify",
+                    "aria-label": l.t("Category", "Kategori"),
                     onchange: {
                         let tx = transaction.clone();
                         let cats = action.categories.clone();
