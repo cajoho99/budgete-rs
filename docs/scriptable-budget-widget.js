@@ -49,10 +49,8 @@ function colorFromHex(hex) {
   if (typeof hex !== "string" || !/^#[0-9a-fA-F]{6}$/.test(hex)) {
     return Color.gray();
   }
-  const r = parseInt(hex.slice(1, 3), 16) / 255;
-  const g = parseInt(hex.slice(3, 5), 16) / 255;
-  const b = parseInt(hex.slice(5, 7), 16) / 255;
-  return new Color(r, g, b, 1);
+  // Scriptable expects the hex string form (not numeric RGB components).
+  return new Color(hex, 1);
 }
 
 function addCategoryRow(widget, cat) {
