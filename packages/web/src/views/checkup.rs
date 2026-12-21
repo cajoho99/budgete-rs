@@ -173,8 +173,8 @@ fn CheckupContent(data: WeeklyCheckup, on_complete: EventHandler<()>) -> Element
                         }
                     }
                     div { class: "btn-actions checkup-done__actions",
-                        Link { to: Route::Budget {}, class: "btn-primary",
-                            {l.t("Back to budget", "Tillbaka till budgeten")}
+                        Link { to: Route::Overview {}, class: "btn-primary",
+                            {l.t("Back to overview", "Tillbaka till översikten")}
                         }
                         button {
                             class: "btn-ghost",

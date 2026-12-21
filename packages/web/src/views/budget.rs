@@ -1,6 +1,6 @@
-//! The Budget page: the app's home. Answers "how are we doing this period?" in
-//! plain words, with one envelope per category and a moon mascot whose mood
-//! follows the budget.
+//! The Budget page: the budget plan for the current period, with one envelope
+//! per category, an expandable detail sheet and a moon mascot whose mood follows
+//! the budget. The broader spending overview lives on the Overview page.
 
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
@@ -78,39 +78,19 @@ fn BudgetContent(
                     on_saved,
                     on_cancel: move |_| editing.set(false),
                 }
+            } else if !has_budget {
+                BudgetIntro {
+                    envelopes: overview.envelopes.clone(),
+                    on_saved,
+                    on_customize: move |_| editing.set(true),
+                }
             } else {
-                if !has_budget {
-                    BudgetIntro {
-                        envelopes: overview.envelopes.clone(),
-                        on_saved,
-                        on_customize: move |_| editing.set(true),
-                    }
-                } else {
-                    BudgetHero { overview: overview.clone() }
-                    if overview.unsorted_count > 0 {
-                        UnsortedNudge { count: overview.unsorted_count }
-                    }
-                    if overview.outlay_balance.abs() >= Decimal::ONE {
-                        OutlayCard { balance: overview.outlay_balance }
-                    }
-                    BudgetOverviewPanel { envelopes: overview.envelopes.clone() }
-                }
-                super::checkup::CheckupNudge {}
-                super::upcoming::UpcomingPaymentsPanel {}
-                super::insights::SpendingInsightsSection { overview: overview.clone() }
-                if has_budget {
-                    BudgetSheet {
-                        envelopes: overview.envelopes.clone(),
-                        period_start: overview.period_start,
-                        period_end: overview.period_end,
-                        on_edit: move |_| editing.set(true),
-                    }
-                }
-                div { class: "home-goals-grid",
-                    if has_budget {
-                        super::goals::GoalsSummary {}
-                    }
-                    super::streaks::StreaksSummary {}
+                BudgetHero { overview: overview.clone() }
+                BudgetSheet {
+                    envelopes: overview.envelopes.clone(),
+                    period_start: overview.period_start,
+                    period_end: overview.period_end,
+                    on_edit: move |_| editing.set(true),
                 }
             }
         }
@@ -241,7 +221,7 @@ fn BudgetHero(overview: BudgetOverview) -> Element {
 /// What friends still owe (negative balance) or what came back beyond the
 /// outlay (positive), from the Utlägg category.
 #[component]
-fn OutlayCard(balance: Decimal) -> Element {
+pub fn OutlayCard(balance: Decimal) -> Element {
     let l = use_lang();
     let owed = balance < Decimal::ZERO;
     rsx! {
@@ -273,7 +253,7 @@ fn OutlayCard(balance: Decimal) -> Element {
 }
 
 #[component]
-fn UnsortedNudge(count: i64) -> Element {
+pub fn UnsortedNudge(count: i64) -> Element {
     let l = use_lang();
     rsx! {
         Link { to: Route::Classify {}, class: "budget-nudge",
@@ -399,7 +379,7 @@ fn percent(part: Decimal, whole: Decimal) -> f64 {
 // ---------------------------------------------------------------------------
 
 #[component]
-fn BudgetOverviewPanel(envelopes: Vec<Envelope>) -> Element {
+pub fn BudgetOverviewPanel(envelopes: Vec<Envelope>) -> Element {
     let l = use_lang();
     let totals: Vec<(BudgetKind, Decimal, Decimal)> = KINDS
         .iter()
@@ -1231,7 +1211,7 @@ fn short_date(l: Lang, d: NaiveDate) -> String {
 }
 
 /// "1–31 December" for a calendar month, "25 Nov – 24 Dec" otherwise.
-fn period_label(l: Lang, start: NaiveDate, end: NaiveDate) -> String {
+pub(crate) fn period_label(l: Lang, start: NaiveDate, end: NaiveDate) -> String {
     if start.month() == end.month() && start.year() == end.year() {
         // Swedish month names stay lowercase; English ones are capitalised.
         let month = match l {

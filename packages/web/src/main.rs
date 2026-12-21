@@ -3,7 +3,7 @@ use dioxus::document::eval;
 use dioxus::prelude::*;
 use views::{
     Analytics, Budget, Checkup, Classify, Goals, HouseholdSettings, HouseholdSetup, Login,
-    Projects, Recurring, Rules, SortPurchase, Transactions, Upload,
+    Overview, Projects, Recurring, Rules, SortPurchase, Transactions, Upload,
 };
 
 mod views;
@@ -19,6 +19,8 @@ enum Route {
 
     #[layout(AppLayout)]
         #[route("/")]
+        Overview {},
+        #[route("/budget")]
         Budget {},
         #[route("/upload")]
         Upload {},
@@ -196,6 +198,7 @@ fn AppLayout() -> Element {
                     rsx! {
                         // Everyday things first, in plain words; the rest under "More".
                         ui::NavGroup { label: l.t("Everyday", "Vardag"),
+                            NavItem { to: Route::Overview {}, icon: "dashboard", label: l.t("Overview", "Översikt") }
                             NavItem { to: Route::Budget {}, icon: "wallet", label: l.t("Budget", "Budget") }
                             NavItem { to: Route::Checkup {}, icon: "check", label: l.t("Weekly checkup", "Veckokoll") }
                             NavItem { to: Route::Classify {}, icon: "tag", label: l.t("Sort purchases", "Sortera köp") }
