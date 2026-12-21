@@ -470,25 +470,10 @@
 // ── The budget in detail: one table per section ──────────────────────────
 
 .sheet-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 16px;
-  align-items: start;
   margin-bottom: 24px;
-
-  &--mosaic {
-    display: block;
-    column-count: 2;
-    column-gap: 16px;
-
-    > .sheet {
-      width: 100%;
-      margin: 0 0 16px;
-      break-inside: avoid;
-      -webkit-column-break-inside: avoid;
-      page-break-inside: avoid;
-    }
-  }
 }
 
 .sheet {
@@ -843,6 +828,33 @@
     gap: 12px;
     padding: 10px 0;
     border-bottom: 1px solid var(--border-subtle);
+
+    &--sub {
+      margin-left: 14px;
+      padding: 7px 0 7px 12px;
+      border-left: 2px solid var(--border);
+      background: color-mix(in srgb, var(--body-bg, var(--bg-card-alt)) 55%, transparent);
+
+      .budget-editor__name {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--text-secondary);
+      }
+
+      .envelope__dot {
+        width: 9px;
+        height: 9px;
+      }
+    }
+  }
+
+  &__branch {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: -4px;
+    border-bottom: 1.5px solid var(--border-input);
+    border-bottom-left-radius: 5px;
   }
 
   &__name {
@@ -1019,13 +1031,8 @@
 
 // Two sheet columns only when there is room for four number columns each.
 @media (max-width: 1180px) {
-  .budget-overview__grid,
-  .sheet-grid {
+  .budget-overview__grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .sheet-grid--mosaic {
-    column-count: 1;
   }
 }
 

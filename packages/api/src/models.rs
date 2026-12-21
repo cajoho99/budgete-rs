@@ -356,9 +356,14 @@ pub struct Envelope {
     pub kind_chosen: bool,
     /// The budget for this period, scaled from the stored monthly amount.
     pub budget: Option<Decimal>,
-    /// The stored monthly budget before scaling to this budget period.
+    /// The stored monthly budget before scaling to this budget period. For a
+    /// parent category this includes budgets set on its subcategories.
     #[serde(default)]
     pub monthly_budget: Option<Decimal>,
+    /// The monthly amount stored directly on this parent category, before
+    /// adding subcategory budgets (used when editing).
+    #[serde(default)]
+    pub own_monthly_budget: Option<Decimal>,
     /// The actual outcome this period ("utfall"), never negative: money
     /// received for income, net money out (purchases minus refunds) otherwise.
     pub spent: Decimal,
@@ -391,6 +396,15 @@ pub struct SubcategoryEnvelope {
     pub color: String,
     /// The actual outcome this period, same convention as [`Envelope::spent`].
     pub spent: Decimal,
+    /// The budget set on this subcategory for the period, scaled from monthly.
+    #[serde(default)]
+    pub budget: Option<Decimal>,
+    /// The stored monthly budget before scaling to this budget period.
+    #[serde(default)]
+    pub monthly_budget: Option<Decimal>,
+    /// A suggested monthly budget from recent history.
+    #[serde(default)]
+    pub suggested: Decimal,
 }
 
 /// Everything the Budget page needs for the current period.
@@ -412,6 +426,10 @@ pub struct BudgetOverview {
     pub outlay_balance: Decimal,
     /// Patterns, repeated spending and the purchase calendar for the home page.
     pub insights: SpendingInsights,
+    /// Categories picked for the overview's "left to spend" strip. `None`
+    /// means the household has not configured it yet (use defaults).
+    #[serde(default)]
+    pub overview_category_ids: Option<Vec<Uuid>>,
 }
 
 // ---------------------------------------------------------------------------

@@ -13,6 +13,9 @@ use {
     rust_decimal::Decimal,
 };
 
+#[cfg(feature = "server")]
+type PurchaseRow = (NaiveDate, String, Decimal, Option<String>, Option<String>);
+
 /// Expenses in `category_id` (including its subcategories) for the period,
 /// grouped by repeated description and sorted largest first.
 #[server]
@@ -22,7 +25,7 @@ pub async fn get_category_purchases(
     date_to: NaiveDate,
 ) -> Result<Vec<CategoryPurchaseGroup>, ServerFnError> {
     let household_id = current_household_id().await?;
-    let rows: Vec<(NaiveDate, String, Decimal, Option<String>, Option<String>)> = sqlx::query_as(
+    let rows: Vec<PurchaseRow> = sqlx::query_as(
         r#"
         SELECT t.date, t.description, -t.amount,
                COALESCE(NULLIF(trim(pu.name), ''), pu.email) AS paid_by_name,

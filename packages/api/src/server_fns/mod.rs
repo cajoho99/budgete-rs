@@ -10,6 +10,7 @@ pub mod groups;
 pub mod household;
 pub mod links;
 pub mod local_mode;
+pub mod overview;
 pub mod planned;
 pub mod recurring;
 pub mod rules;

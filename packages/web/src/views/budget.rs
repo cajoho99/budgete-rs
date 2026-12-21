@@ -650,8 +650,7 @@ fn BudgetSheet(
     let l = use_lang();
     rsx! {
         h2 { class: "budget-section-title", {l.t("The budget in detail", "Budgeten i detalj")} }
-        div {
-            class: if active_kinds(&envelopes).len() > 1 { "sheet-grid sheet-grid--mosaic" } else { "sheet-grid" },
+        div { class: "sheet-grid",
             for kind in active_kinds(&envelopes) {
                 {
                     let rows: Vec<Envelope> = envelopes
@@ -836,9 +835,34 @@ fn SheetSection(
                                                         span { class: "envelope__dot", style: "background: {sub.color};" }
                                                         span { class: "sheet__name-text", "{sub.name}" }
                                                     }
-                                                    td { class: "num muted", "–" }
+                                                    td { class: "num",
+                                                        if let Some(b) = sub.budget { "{fmt_kr(b)}" } else { span { class: "muted", "–" } }
+                                                        if let (Some(b), Some(monthly)) = (sub.budget, sub.monthly_budget) {
+                                                            if (monthly - b).abs() > Decimal::ZERO {
+                                                                small { class: "sheet__carried",
+                                                                    {l.s(
+                                                                        format!("{} / month", fmt_kr(monthly)),
+                                                                        format!("{} / mån", fmt_kr(monthly)),
+                                                                    )}
+                                                                }
+                                                            }
+                                                        }
+                                                    }
                                                     td { class: if sub.spent == Decimal::ZERO { "num muted" } else { "num" }, "{fmt_kr(sub.spent)}" }
-                                                    td { class: "num muted", "–" }
+                                                    td {
+                                                        class: if sub.budget.is_none() {
+                                                            "num muted"
+                                                        } else if difference(kind, sub.budget.unwrap_or_default(), sub.spent) < Decimal::ZERO {
+                                                            "num diff-neg"
+                                                        } else {
+                                                            "num diff-pos"
+                                                        },
+                                                        if sub.budget.is_some() {
+                                                            {fmt_signed_kr(difference(kind, sub.budget.unwrap_or_default(), sub.spent))}
+                                                        } else {
+                                                            "–"
+                                                        }
+                                                    }
                                                 }
                                                 if sub_open {
                                                     tr { key: "detail-sub-{sid}", class: "sheet__detail-row",
@@ -1008,16 +1032,20 @@ fn BudgetEditor(
     let l = use_lang();
     let categories = use_resource(list_categories);
     let mut values: Signal<HashMap<Uuid, String>> = use_signal(|| {
-        envelopes
-            .iter()
-            .filter_map(|e| {
-                e.monthly_budget
-                    .or(e.budget)
-                    .map(|b| (e.category_id, plain_number(b)))
-            })
-            .collect()
+        let mut map = HashMap::new();
+        for e in &envelopes {
+            if let Some(b) = e.own_monthly_budget {
+                map.insert(e.category_id, plain_number(b));
+            }
+            for sub in &e.subcategories {
+                if let Some(b) = sub.monthly_budget {
+                    map.insert(sub.category_id, plain_number(b));
+                }
+            }
+        }
+        map
     });
-    // Section per category; categories with no history start as everyday costs.
+    // Section per top-level category; subcategories follow their parent.
     let mut kinds: Signal<HashMap<Uuid, BudgetKind>> =
         use_signal(|| envelopes.iter().map(|e| (e.category_id, e.kind)).collect());
     let mut rollovers: Signal<HashMap<Uuid, bool>> = use_signal(|| {
@@ -1033,15 +1061,33 @@ fn BudgetEditor(
         .iter()
         .map(|e| (e.category_id, e.clone()))
         .collect();
+    let sub_by_id: HashMap<Uuid, api::models::SubcategoryEnvelope> = envelopes
+        .iter()
+        .flat_map(|e| {
+            e.subcategories
+                .iter()
+                .map(|s| (s.category_id, s.clone()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
 
     let Some(Ok(all)) = categories() else {
         return rsx! { p { class: "empty-state", {l.t("Loading…", "Laddar…")} } };
     };
-    // Every top-level category that counts can get a budget.
+    let all: Vec<Category> = all.into_iter().filter(|c| !c.ignored).collect();
     let tops: Vec<Category> = all
-        .into_iter()
-        .filter(|c| c.parent_id.is_none() && !c.ignored)
+        .iter()
+        .filter(|c| c.parent_id.is_none())
+        .cloned()
         .collect();
+    let mut subs_by_parent: HashMap<Uuid, Vec<Category>> = HashMap::new();
+    let mut sub_parent: HashMap<Uuid, Uuid> = HashMap::new();
+    for c in all.iter().filter(|c| c.parent_id.is_some()) {
+        if let Some(pid) = c.parent_id {
+            sub_parent.insert(c.id, pid);
+            subs_by_parent.entry(pid).or_default().push(c.clone());
+        }
+    }
 
     if tops.is_empty() {
         return rsx! {
@@ -1060,24 +1106,44 @@ fn BudgetEditor(
         };
     }
 
-    let kind_of = move |id: &Uuid| {
-        kinds
-            .read()
-            .get(id)
-            .copied()
-            .unwrap_or(BudgetKind::Variable)
+    let suggestions: HashMap<Uuid, Decimal> = envelopes
+        .iter()
+        .flat_map(|e| {
+            let mut items = vec![(e.category_id, e.suggested)];
+            for s in &e.subcategories {
+                items.push((s.category_id, s.suggested));
+            }
+            items
+        })
+        .collect();
+    let all_ids: Vec<Uuid> = tops
+        .iter()
+        .map(|c| c.id)
+        .chain(subs_by_parent.values().flatten().map(|c| c.id))
+        .collect();
+
+    let kind_for = |id: &Uuid| -> BudgetKind {
+        let map = kinds.read();
+        if let Some(k) = map.get(id) {
+            return *k;
+        }
+        if let Some(pid) = sub_parent.get(id) {
+            if let Some(k) = map.get(pid) {
+                return *k;
+            }
+        }
+        BudgetKind::Variable
     };
-    let any_suggestion = tops.iter().any(|c| {
-        by_id
-            .get(&c.id)
-            .is_some_and(|e| e.suggested > Decimal::ZERO)
-    });
+    let any_suggestion = all_ids
+        .iter()
+        .any(|id| suggestions.get(id).is_some_and(|s| *s > Decimal::ZERO));
 
     // Totals per section for the footer.
     let section_sum = |kind: BudgetKind| -> Decimal {
-        tops.iter()
-            .filter(|c| kind_of(&c.id) == kind)
-            .filter_map(|c| values.read().get(&c.id).and_then(|v| parse_amount(v)))
+        all_ids
+            .iter()
+            .filter(|id| kind_for(id) == kind)
+            .filter_map(|id| values.read().get(id).and_then(|v| parse_amount(v)))
             .sum()
     };
     let income_total = section_sum(BudgetKind::Income);
@@ -1086,22 +1152,22 @@ fn BudgetEditor(
     let left = income_total - cost_total - savings_total;
 
     let fill_suggestions = {
-        let by_id = by_id.clone();
-        let ids: Vec<Uuid> = tops.iter().map(|c| c.id).collect();
+        let suggestions = suggestions.clone();
+        let ids = all_ids.clone();
         move |_| {
             let mut v = values.write();
             for id in &ids {
-                if let Some(e) = by_id.get(id).filter(|e| e.suggested > Decimal::ZERO) {
-                    v.insert(*id, plain_number(e.suggested));
+                if let Some(s) = suggestions.get(id).filter(|s| **s > Decimal::ZERO) {
+                    v.insert(*id, plain_number(*s));
                 }
             }
         }
     };
 
-    let ids: Vec<Uuid> = tops.iter().map(|c| c.id).collect();
+    let sub_parent_for_save = sub_parent.clone();
     let save = move |_| {
         let mut amounts = Vec::new();
-        for id in &ids {
+        for id in &all_ids {
             let raw = values.read().get(id).cloned().unwrap_or_default();
             let Some(amount) = parse_amount(&raw) else {
                 error.set(Some(l.s(
@@ -1110,11 +1176,23 @@ fn BudgetEditor(
                 )));
                 return;
             };
+            let kind = {
+                let map = kinds.read();
+                map.get(id)
+                    .copied()
+                    .or_else(|| {
+                        sub_parent_for_save
+                            .get(id)
+                            .and_then(|pid| map.get(pid).copied())
+                    })
+                    .unwrap_or(BudgetKind::Variable)
+            };
+            let is_top = !sub_parent_for_save.contains_key(id);
             amounts.push(BudgetAmount {
                 category_id: *id,
                 amount,
-                kind: kind_of(id),
-                rollover: rollovers.read().get(id).copied().unwrap_or(false),
+                kind,
+                rollover: is_top && rollovers.read().get(id).copied().unwrap_or(false),
             });
         }
         error.set(None);
@@ -1143,8 +1221,8 @@ fn BudgetEditor(
             },
             p { class: "budget-editor__hint",
                 {l.t(
-                    "Write how much you expect or want for each thing in a normal month, and which part of the budget it belongs to. It is automatically adjusted to your budget period. Leave it empty to skip.",
-                    "Skriv hur mycket ni räknar med eller vill lägga på varje sak en vanlig månad, och vilken del av budgeten den hör till. Beloppet anpassas automatiskt till er budgetperiod. Lämna tomt för att hoppa över.",
+                    "Write how much you expect or want for each thing in a normal month, and which part of the budget it belongs to. You can budget on both main categories and subcategories; a main category total is the sum of its subcategories. It is automatically adjusted to your budget period. Leave it empty to skip.",
+                    "Skriv hur mycket ni räknar med eller vill lägga på varje sak en vanlig månad, och vilken del av budgeten den hör till. Ni kan budgetera på både huvudkategorier och underkategorier; en huvudkategoris totala budget är summan av underkategorierna. Beloppet anpassas automatiskt till er budgetperiod. Lämna tomt för att hoppa över.",
                 )}
             }
             p { class: "budget-editor__hint",
@@ -1157,13 +1235,14 @@ fn BudgetEditor(
                 div { key: "{kind.as_str()}", class: "budget-editor__section {kind_class(kind)}",
                     h3 { span { class: "kind-swatch" } "{kind_label(l, kind)}" small { "{kind_hint(l, kind)}" } }
                     ul { class: "budget-editor__list",
-                        for c in tops.iter().filter(|c| kind_of(&c.id) == kind).cloned() {
+                        for c in tops.iter().filter(|c| kind_for(&c.id) == kind).cloned() {
                             {
                                 let id = c.id;
                                 let suggested = by_id.get(&id).map(|e| e.suggested).unwrap_or_default();
                                 let spent = by_id.get(&id).map(|e| e.spent).unwrap_or_default();
                                 let value = values.read().get(&id).cloned().unwrap_or_default();
                                 let rolls = rollovers.read().get(&id).copied().unwrap_or(false);
+                                let subs = subs_by_parent.get(&id).cloned().unwrap_or_default();
                                 rsx! {
                                     li { key: "{id}", class: "budget-editor__row",
                                         span { class: "envelope__dot", style: "background: {c.color};" }
@@ -1226,6 +1305,60 @@ fn BudgetEditor(
                                                 oninput: move |e| { values.write().insert(id, e.value()); },
                                             }
                                             span { "kr" }
+                                        }
+                                    }
+                                    for sub in subs.iter() {
+                                        {
+                                            let sid = sub.id;
+                                            let sub_suggested = sub_by_id
+                                                .get(&sid)
+                                                .map(|s| s.suggested)
+                                                .unwrap_or_default();
+                                            let sub_spent = sub_by_id
+                                                .get(&sid)
+                                                .map(|s| s.spent)
+                                                .unwrap_or_default();
+                                            let sub_value = values.read().get(&sid).cloned().unwrap_or_default();
+                                            rsx! {
+                                                li { key: "{sid}", class: "budget-editor__row budget-editor__row--sub",
+                                                    span { class: "budget-editor__branch" }
+                                                    span { class: "envelope__dot", style: "background: {sub.color};" }
+                                                    label { class: "budget-editor__name", r#for: "budget-{sid}",
+                                                        "{sub.name}"
+                                                        if sub_spent > Decimal::ZERO {
+                                                            small {
+                                                                {l.s(
+                                                                    format!("{} so far this period", fmt_kr(sub_spent)),
+                                                                    format!("{} hittills i perioden", fmt_kr(sub_spent)),
+                                                                )}
+                                                            }
+                                                        }
+                                                    }
+                                                    if sub_suggested > Decimal::ZERO {
+                                                        button {
+                                                            class: "budget-editor__suggest",
+                                                            title: l.t("Use the suggestion", "Använd förslaget"),
+                                                            onclick: move |_| { values.write().insert(sid, plain_number(sub_suggested)); },
+                                                            {l.s(
+                                                                format!("Suggestion: {}", fmt_kr(sub_suggested)),
+                                                                format!("Förslag: {}", fmt_kr(sub_suggested)),
+                                                            )}
+                                                        }
+                                                    }
+                                                    span { class: "budget-editor__input",
+                                                        input {
+                                                            id: "budget-{sid}",
+                                                            class: "input-std",
+                                                            r#type: "text",
+                                                            inputmode: "numeric",
+                                                            placeholder: "0",
+                                                            value: sub_value,
+                                                            oninput: move |e| { values.write().insert(sid, e.value()); },
+                                                        }
+                                                        span { "kr" }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }

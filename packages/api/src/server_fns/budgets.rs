@@ -263,12 +263,13 @@ async fn budget_sums_between(
     }
     let rows: Vec<(Uuid, Decimal)> = sqlx::query_as(
         r#"
-        SELECT category_id, COALESCE(SUM(amount), 0)
-        FROM budgets
-        WHERE household_id = $1
-          AND period_start >= $2
-          AND period_start < $3
-        GROUP BY category_id
+        SELECT COALESCE(c.parent_id, c.id) AS top_id, COALESCE(SUM(b.amount), 0)
+        FROM budgets b
+        JOIN categories c ON c.id = b.category_id
+        WHERE b.household_id = $1
+          AND b.period_start >= $2
+          AND b.period_start < $3
+        GROUP BY 1
         "#,
     )
     .bind(household_id)
@@ -329,6 +330,7 @@ pub async fn get_budget_overview(period_offset: i32) -> Result<BudgetOverview, S
     let hist_start = budget_period(config.as_ref(), today, period_offset - SUGGESTION_PERIODS).0;
     let hist_end = start - Duration::days(1);
     let spent_hist = spending_by_top_category(household_id, hist_start, hist_end).await?;
+    let leaf_hist = spending_by_leaf_category(household_id, hist_start, hist_end).await?;
 
     // Only average over earlier periods the household actually has data for.
     let first_date: Option<NaiveDate> = sqlx::query_scalar(
@@ -408,8 +410,7 @@ pub async fn get_budget_overview(period_offset: i32) -> Result<BudgetOverview, S
             let net_hist = spent_hist.get(&id).copied().unwrap_or_default();
             let chosen = stored_kind.as_deref().and_then(BudgetKind::parse);
             let kind = chosen.unwrap_or_else(|| infer_kind(net_now + net_hist));
-            let monthly_budget = budgets.get(&id).map(|(amount, _)| *amount);
-            let budget = monthly_budget.map(|amount| period_budget(amount, config.as_ref()));
+            let own_monthly_budget = budgets.get(&id).map(|(amount, _)| *amount);
             let rollover_since = budgets.get(&id).and_then(|(_, since)| *since);
             let rollover = kind.is_spending() && rollover_since.is_some();
             let carried = match (rollover, rollover_since) {
@@ -428,22 +429,44 @@ pub async fn get_budget_overview(period_offset: i32) -> Result<BudgetOverview, S
                 }
                 _ => Decimal::ZERO,
             };
+            let mut monthly_budget = own_monthly_budget;
             let mut subcategories: Vec<SubcategoryEnvelope> = subs_by_parent
                 .remove(&id)
                 .unwrap_or_default()
                 .into_iter()
                 .map(|(sub_id, sub_name, sub_color)| {
                     let net = leaf_now.get(&sub_id).copied().unwrap_or_default();
+                    let net_hist_sub = leaf_hist.get(&sub_id).copied().unwrap_or_default();
+                    let sub_monthly = budgets.get(&sub_id).map(|(amount, _)| *amount);
+                    if let Some(amount) = sub_monthly {
+                        monthly_budget = Some(monthly_budget.unwrap_or_default() + amount);
+                    }
                     SubcategoryEnvelope {
                         category_id: sub_id,
                         name: sub_name,
                         color: sub_color,
                         spent: outcome(kind, net),
+                        budget: sub_monthly.map(|amount| period_budget(amount, config.as_ref())),
+                        monthly_budget: sub_monthly,
+                        suggested: suggest(
+                            outcome(kind, net_hist_sub),
+                            periods_with_data,
+                            config.as_ref(),
+                        ),
                     }
                 })
                 .collect();
-            subcategories.retain(|sub| sub.spent > Decimal::ZERO);
-            subcategories.sort_by(|a, b| b.spent.cmp(&a.spent).then_with(|| a.name.cmp(&b.name)));
+            let budget = monthly_budget.map(|amount| period_budget(amount, config.as_ref()));
+            subcategories.retain(|sub| {
+                sub.spent > Decimal::ZERO || sub.budget.is_some() || sub.suggested > Decimal::ZERO
+            });
+            subcategories.sort_by(|a, b| {
+                b.budget
+                    .unwrap_or_default()
+                    .cmp(&a.budget.unwrap_or_default())
+                    .then_with(|| b.spent.cmp(&a.spent))
+                    .then_with(|| a.name.cmp(&b.name))
+            });
             Envelope {
                 category_id: id,
                 name,
@@ -452,6 +475,7 @@ pub async fn get_budget_overview(period_offset: i32) -> Result<BudgetOverview, S
                 kind_chosen: chosen.is_some(),
                 budget,
                 monthly_budget,
+                own_monthly_budget,
                 spent: outcome(kind, net_now),
                 suggested: suggest(outcome(kind, net_hist), periods_with_data, config.as_ref()),
                 rollover,
@@ -528,6 +552,12 @@ pub async fn get_budget_overview(period_offset: i32) -> Result<BudgetOverview, S
         lookback_start,
         INSIGHT_LOOKBACK_PERIODS,
     );
+    let overview_category_ids: Option<Vec<Uuid>> =
+        sqlx::query_scalar("SELECT category_ids FROM overview_settings WHERE household_id = $1")
+            .bind(household_id)
+            .fetch_optional(db)
+            .await
+            .map_err(db_err)?;
 
     Ok(BudgetOverview {
         outlay_balance,
@@ -539,6 +569,7 @@ pub async fn get_budget_overview(period_offset: i32) -> Result<BudgetOverview, S
         unsorted_count,
         unsorted_spent,
         insights,
+        overview_category_ids,
     })
 }
 
@@ -561,10 +592,10 @@ pub async fn set_budgets(
     } in amounts
     {
         let rollover = rollover && kind.is_spending();
-        // Only the household's own top-level categories can carry a budget.
+        // Both top-level categories and subcategories can carry a budget.
         let owned: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM categories \
-             WHERE id = $1 AND household_id = $2 AND parent_id IS NULL)",
+             WHERE id = $1 AND household_id = $2)",
         )
         .bind(category_id)
         .bind(household_id)
