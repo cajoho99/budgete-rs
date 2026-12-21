@@ -16,3 +16,11 @@ rust_decimal = { version = "1", features = ["serde"] }
 # workspace crates
 ui = { path = "packages/ui" }
 api = { path = "packages/api" }
+
+# Profiles used by Dioxus CLI for release builds. Defining them explicitly
+# lets cargo-chef cook dependencies into the same target directories DX uses.
+[profile.server-release]
+inherits = "release"
+
+[profile.wasm-release]
+inherits = "release"

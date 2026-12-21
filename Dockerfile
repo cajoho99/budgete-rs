@@ -1,38 +1,49 @@
-FROM rust:1.93 AS chef
-RUN cargo install cargo-chef
+# syntax=docker/dockerfile:1
+
+FROM lukemathwalker/cargo-chef:latest-rust-1.93-bookworm AS chef
 WORKDIR /app
 
 FROM chef AS planner
-
 COPY ./packages ./packages
-COPY ./Cargo.toml .
-COPY ./Cargo.lock .
-
+COPY ./Cargo.toml ./Cargo.lock ./
 RUN cargo chef prepare --recipe-path recipe.json
 
 FROM chef AS builder
+WORKDIR /app
+
+# System build deps
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    g++ pkg-config libx11-dev libasound2-dev libudev-dev libxkbcommon-x11-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+# DX builds the client for wasm32.
+RUN rustup target add wasm32-unknown-unknown
+
+# Install DX before copying sources/recipe so this layer stays cached.
+RUN curl -L --proto '=https' --tlsv1.2 -sSf \
+        https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash \
+    && cargo binstall dioxus-cli --root /.cargo -y --force --version 0.7.9
+ENV PATH="/.cargo/bin:$PATH"
+
 COPY --from=planner /app/recipe.json recipe.json
 
-# Install required build deps
-RUN apt-get update
-RUN apt-get install -y g++ pkg-config libx11-dev libasound2-dev libudev-dev libxkbcommon-x11-0
-
-RUN cargo chef cook --release --recipe-path recipe.json
+# Cook dependencies for the exact targets, profiles and features DX uses.
+# (A plain `cargo chef cook --release` builds into target/release, which DX
+# does not reuse; DX builds into target/<triple>/server-release and wasm-release.)
+RUN cargo chef cook --locked --profile server-release --recipe-path recipe.json \
+        --package web --features server --target x86_64-unknown-linux-gnu
+RUN cargo chef cook --locked --profile wasm-release --recipe-path recipe.json \
+        --package web --features web --target wasm32-unknown-unknown
 
 COPY ./packages ./packages
-COPY ./Cargo.toml .
-COPY ./Cargo.lock .
-
-# Install `dx`
-RUN curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
-RUN cargo binstall dioxus-cli --root /.cargo -y --force --version 0.7.9
-ENV PATH="/.cargo/bin:$PATH"
+COPY ./Cargo.toml ./Cargo.lock ./
 
 RUN dx bundle --release --package web
 
-#FROM scratch AS runtime
-FROM chef AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -rf /var/lib/apt/lists/*
+FROM debian:bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates libssl3 libbrotli1 libzstd1 zlib1g poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /app/target/dx/web/release/web/ /usr/local/app/
 
 ENV PORT=8080
@@ -43,4 +54,3 @@ EXPOSE 8080
 
 WORKDIR /usr/local/app
 ENTRYPOINT [ "/usr/local/app/server" ]
-
