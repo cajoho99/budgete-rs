@@ -63,7 +63,6 @@ fn OverviewContent(overview: BudgetOverview, on_saved: EventHandler<()>) -> Elem
 
             if has_budget {
                 super::budget::BudgetHero { overview: overview.clone() }
-                SpendableCategories { overview: overview.clone(), on_saved }
             }
 
             if overview.unsorted_count > 0 {
@@ -73,44 +72,54 @@ fn OverviewContent(overview: BudgetOverview, on_saved: EventHandler<()>) -> Elem
                 super::budget::OutlayCard { balance: overview.outlay_balance }
             }
 
-            div { class: "overview-masonry",
+            div { class: "overview-quick-row",
                 super::checkup::CheckupNudge {}
                 super::upcoming::UpcomingPaymentsPanel {}
-                super::budget::BudgetOverviewPanel { envelopes: overview.envelopes.clone() }
-                super::insights::WaysToSavePanel { overview: overview.clone() }
-                super::calendar::PurchaseCalendar {
-                    period_start: insights.period_start,
-                    period_end: insights.period_end,
-                    today: overview.today,
-                    days: insights.calendar.clone(),
-                }
-                super::insights::RepeatedSpendsPanel {
-                    repeated: insights.repeated_spends.clone(),
-                    lookback_start: insights.lookback_start,
-                    lookback_periods: insights.lookback_periods,
-                }
-                if !insights.common_spends.is_empty() {
-                    details { class: "home-more",
-                        summary { class: "home-more__summary",
-                            span { class: "home-more__title",
-                                Icon { name: "tag" }
-                                {l.t("More: common places", "Mer: vanligaste ställen")}
+            }
+
+            div { class: "overview-columns",
+                div { class: "overview-column",
+                    if has_budget {
+                        SpendableCategories { overview: overview.clone(), on_saved }
+                    }
+                    super::budget::BudgetOverviewPanel { envelopes: overview.envelopes.clone() }
+                    super::calendar::PurchaseCalendar {
+                        period_start: insights.period_start,
+                        period_end: insights.period_end,
+                        today: overview.today,
+                        days: insights.calendar.clone(),
+                    }
+                    if !insights.common_spends.is_empty() {
+                        details { class: "home-more",
+                            summary { class: "home-more__summary",
+                                span { class: "home-more__title",
+                                    Icon { name: "tag" }
+                                    {l.t("More: common places", "Mer: vanligaste ställen")}
+                                }
+                                span { class: "home-more__hint",
+                                    {l.t(
+                                        "Where the most money went this period",
+                                        "Där mest pengar gick den här perioden",
+                                    )}
+                                }
+                                span { class: "home-more__chevron", Icon { name: "chevron-right" } }
                             }
-                            span { class: "home-more__hint",
-                                {l.t(
-                                    "Where the most money went this period",
-                                    "Där mest pengar gick den här perioden",
-                                )}
+                            div { class: "home-more__body",
+                                super::insights::CommonSpendsPanel { spends: insights.common_spends.clone() }
                             }
-                            span { class: "home-more__chevron", Icon { name: "chevron-right" } }
-                        }
-                        div { class: "home-more__body",
-                            super::insights::CommonSpendsPanel { spends: insights.common_spends.clone() }
                         }
                     }
                 }
-                super::goals::GoalsSummary {}
-                super::streaks::StreaksSummary {}
+                div { class: "overview-column",
+                    super::insights::WaysToSavePanel { overview: overview.clone() }
+                    super::insights::RepeatedSpendsPanel {
+                        repeated: insights.repeated_spends.clone(),
+                        lookback_start: insights.lookback_start,
+                        lookback_periods: insights.lookback_periods,
+                    }
+                    super::goals::GoalsSummary {}
+                    super::streaks::StreaksSummary {}
+                }
             }
         }
     }
@@ -336,48 +345,37 @@ fn SpendableCategories(overview: BudgetOverview, on_saved: EventHandler<()>) -> 
                     )}
                 }
             } else {
-                div { class: "spend-cats",
+                div { class: "spendable-list",
                     for row in rows {
                         {
                             let remaining = row.remaining();
                             let over = remaining < Decimal::ZERO;
-                            let pct = row
-                                .budget
-                                .filter(|b| *b > Decimal::ZERO)
-                                .map(|b| (row.spent / b * Decimal::ONE_HUNDRED).clamp(Decimal::ZERO, Decimal::ONE_HUNDRED).to_string().parse::<f64>().unwrap_or(0.0))
-                                .unwrap_or(0.0);
                             rsx! {
-                                article { key: "{row.id}", class: if over { "spend-cat spend-cat--over" } else { "spend-cat" },
-                                    div { class: "spend-cat__head",
-                                        span { class: "spend-cat__name",
+                                div { key: "{row.id}", class: "spendable-row",
+                                    div { class: "spendable-row__main",
+                                        span { class: "spendable-row__name",
                                             span { class: "envelope__dot", style: "background: {row.color};" }
                                             "{row.name}"
                                             if let Some(parent) = row.parent.as_ref() {
                                                 small { "{parent}" }
                                             }
                                         }
-                                        span { class: if over { "spend-cat__remaining spend-cat__remaining--over" } else { "spend-cat__remaining" },
-                                            "{signed_kr(remaining)}"
+                                        span { class: "spendable-row__meta",
+                                            if let Some(budget) = row.budget {
+                                                {l.s(
+                                                    format!("{} of {}", fmt_kr(row.spent), fmt_kr(budget)),
+                                                    format!("{} av {}", fmt_kr(row.spent), fmt_kr(budget)),
+                                                )}
+                                            } else {
+                                                {l.s(
+                                                    format!("{} spent · no budget", fmt_kr(row.spent)),
+                                                    format!("{} spenderat · ingen budget", fmt_kr(row.spent)),
+                                                )}
+                                            }
                                         }
                                     }
-                                    div { class: "budget-meter budget-meter--sm",
-                                        div {
-                                            class: if over { "budget-meter__fill spend-cat__fill--over" } else { "budget-meter__fill" },
-                                            style: "width: {pct:.1}%;",
-                                        }
-                                    }
-                                    p { class: "spend-cat__meta",
-                                        if let Some(budget) = row.budget {
-                                            {l.s(
-                                                format!("{} spent of {}", fmt_kr(row.spent), fmt_kr(budget)),
-                                                format!("{} spenderat av {}", fmt_kr(row.spent), fmt_kr(budget)),
-                                            )}
-                                        } else {
-                                            {l.s(
-                                                format!("{} spent · no budget set", fmt_kr(row.spent)),
-                                                format!("{} spenderat · ingen budget satt", fmt_kr(row.spent)),
-                                            )}
-                                        }
+                                    span { class: if over { "spendable-row__amount spendable-row__amount--over" } else { "spendable-row__amount" },
+                                        "{signed_kr(remaining)}"
                                     }
                                 }
                             }

@@ -471,9 +471,15 @@
 
 .sheet-grid {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   gap: 16px;
+  align-items: flex-start;
   margin-bottom: 24px;
+
+  > .sheet {
+    flex: 1 1 calc(50% - 8px);
+    min-width: min(100%, 420px);
+  }
 }
 
 .sheet {
@@ -1033,6 +1039,10 @@
 @media (max-width: 1180px) {
   .budget-overview__grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sheet-grid > .sheet {
+    flex-basis: 100%;
   }
 }
 

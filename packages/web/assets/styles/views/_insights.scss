@@ -6,20 +6,48 @@
   color: var(--text-muted);
 }
 
-// Overview cards: stable vertical column. Items never move between columns
-// when the window is resized.
-.overview-masonry {
+// Fixed two-column overview: cards are assigned to a column in markup and
+// never move between columns when the window is resized.
+.overview-quick-row {
+  display: flex;
+  gap: 16px;
+  align-items: stretch;
+  margin-bottom: 18px;
+
+  > .checkup-nudge,
+  > .upcoming-panel {
+    flex: 1 1 0;
+    min-width: 0;
+    margin-bottom: 0;
+  }
+}
+
+.overview-columns {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  margin-bottom: 18px;
+}
+
+.overview-column {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 18px;
-  margin-bottom: 18px;
 
   > .panel,
   > .checkup-nudge,
   > .home-more {
-    display: block;
     width: 100%;
-    margin: 0;
+    margin-bottom: 0;
+  }
+}
+
+@media (max-width: 1024px) {
+  .overview-quick-row,
+  .overview-columns {
+    flex-direction: column;
   }
 }
 
@@ -163,46 +191,48 @@
   }
 }
 
-// ── Overview: left to spend by category ──────────────────────────────────
+// ── Overview: left to spend by category (compact text list) ──────────────
 
 .overview-spendable {
-  margin-bottom: 18px;
+  margin-bottom: 0;
 
-  .spend-cats {
+  .spendable-list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
   }
 }
 
-.spend-cat {
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--bg-card-alt);
+.spendable-row {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
 
-  &--over {
-    border-color: var(--danger-line);
+  &:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
   }
 
-  &__head {
+  &:first-child {
+    padding-top: 0;
+  }
+
+  &__main {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
   }
 
   &__name {
     display: inline-flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 7px;
-    min-width: 0;
-    font-size: 14px;
-    font-weight: 650;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
     color: var(--text-primary);
 
     small {
@@ -212,29 +242,23 @@
     }
   }
 
-  &__remaining {
-    flex: none;
-    font-family: var(--serif);
-    font-size: 24px;
-    font-weight: 500;
-    letter-spacing: -0.03em;
+  &__meta {
+    font-size: 11px;
+    color: var(--text-muted);
     font-variant-numeric: tabular-nums;
-    color: var(--ink, var(--income));
+  }
+
+  &__amount {
+    flex: none;
+    font-size: 14px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    color: var(--income);
     white-space: nowrap;
 
     &--over {
       color: var(--expense);
     }
-  }
-
-  &__fill--over {
-    background: var(--expense) !important;
-  }
-
-  &__meta {
-    margin: 0;
-    font-size: 12px;
-    color: var(--text-muted);
   }
 }
 
