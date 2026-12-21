@@ -95,6 +95,7 @@ fn BudgetContent(
                     }
                     BudgetOverviewPanel { envelopes: overview.envelopes.clone() }
                 }
+                super::checkup::CheckupNudge {}
                 super::upcoming::UpcomingPaymentsPanel {}
                 super::insights::SpendingInsightsSection { overview: overview.clone() }
                 if has_budget {

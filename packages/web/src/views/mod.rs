@@ -3,6 +3,7 @@ mod apple_pay;
 mod budget;
 mod calendar;
 mod category_details;
+mod checkup;
 mod classify;
 mod goals;
 mod helpers;
@@ -23,6 +24,7 @@ mod upload;
 
 pub use analytics::Analytics;
 pub use budget::Budget;
+pub use checkup::Checkup;
 pub use classify::{Classify, SortPurchase};
 pub use goals::Goals;
 pub use household_settings::HouseholdSettings;

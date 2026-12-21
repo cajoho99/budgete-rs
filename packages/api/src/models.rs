@@ -573,6 +573,76 @@ pub struct PlannedPayment {
     pub category: Option<Category>,
 }
 
+// ---------------------------------------------------------------------------
+// Weekly checkup (guided ritual)
+// ---------------------------------------------------------------------------
+
+/// Everything the guided weekly checkup needs for the last seven days.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WeeklyCheckup {
+    pub week_start: NaiveDate,
+    pub week_end: NaiveDate,
+    pub spent: Decimal,
+    pub previous_spent: Decimal,
+    pub income: Decimal,
+    pub previous_income: Decimal,
+    pub purchases: i64,
+    pub previous_purchases: i64,
+    /// Spending by top-level category during the week, largest first.
+    pub top_categories: Vec<CheckupCategory>,
+    /// Spending per payer during the week.
+    pub by_payer: Vec<CheckupPayer>,
+    pub unsorted_count: i64,
+    pub unsorted_spent: Decimal,
+    /// A few recent unsorted purchases to sort.
+    pub recent_unsorted: Vec<CheckupTransaction>,
+    /// Upcoming recurring/manual payments in the next two weeks.
+    pub upcoming: Vec<CheckupUpcoming>,
+    pub goals: Vec<SavingsGoal>,
+    pub streaks: Vec<SpendingStreak>,
+    pub last_completed_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Optional shared intention from the most recent completed checkup.
+    pub last_note: Option<String>,
+    pub completed_this_week: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CheckupCategory {
+    pub category_id: Option<Uuid>,
+    pub name: String,
+    pub color: String,
+    pub spent: Decimal,
+    pub purchases: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CheckupPayer {
+    pub name: Option<String>,
+    pub spent: Decimal,
+    pub purchases: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CheckupTransaction {
+    pub id: Uuid,
+    pub date: Option<NaiveDate>,
+    pub description: String,
+    /// Signed transaction amount (negative = expense).
+    pub amount: Decimal,
+    pub paid_by_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CheckupUpcoming {
+    pub name: String,
+    pub amount: Decimal,
+    pub date: NaiveDate,
+    pub from_history: bool,
+    pub cadence: Option<Cadence>,
+    pub category_name: Option<String>,
+    pub category_color: Option<String>,
+}
+
 /// A budget amount and section to store for one top-level category
 /// (an amount of zero clears the budget but keeps the section).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

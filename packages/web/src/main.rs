@@ -2,8 +2,8 @@ use api::{get_lang, get_theme};
 use dioxus::document::eval;
 use dioxus::prelude::*;
 use views::{
-    Analytics, Budget, Classify, Goals, HouseholdSettings, HouseholdSetup, Login, Projects,
-    Recurring, Rules, SortPurchase, Transactions, Upload,
+    Analytics, Budget, Checkup, Classify, Goals, HouseholdSettings, HouseholdSetup, Login,
+    Projects, Recurring, Rules, SortPurchase, Transactions, Upload,
 };
 
 mod views;
@@ -24,6 +24,8 @@ enum Route {
         Upload {},
         #[route("/classify")]
         Classify {},
+        #[route("/checkup")]
+        Checkup {},
         // Opened from the Apple Pay Shortcut: sort this purchase first.
         #[route("/sort/:id")]
         SortPurchase { id: String },
@@ -195,6 +197,7 @@ fn AppLayout() -> Element {
                         // Everyday things first, in plain words; the rest under "More".
                         ui::NavGroup { label: l.t("Everyday", "Vardag"),
                             NavItem { to: Route::Budget {}, icon: "wallet", label: l.t("Budget", "Budget") }
+                            NavItem { to: Route::Checkup {}, icon: "check", label: l.t("Weekly checkup", "Veckokoll") }
                             NavItem { to: Route::Classify {}, icon: "tag", label: l.t("Sort purchases", "Sortera köp") }
                             NavItem { to: Route::Upload {}, icon: "plus", label: l.t("Add purchases", "Lägg till köp") }
                             NavItem { to: Route::Transactions {}, icon: "list", label: l.t("History", "Historik") }

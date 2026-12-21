@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::Route;
 
-fn streak_title(l: Lang, s: &SpendingStreak) -> String {
+pub(crate) fn streak_title(l: Lang, s: &SpendingStreak) -> String {
     match &s.category {
         Some(c) => l.s(
             format!("No spending on {}", c.name),
@@ -18,7 +18,7 @@ fn streak_title(l: Lang, s: &SpendingStreak) -> String {
     }
 }
 
-fn streak_pct(s: &SpendingStreak) -> f64 {
+pub(crate) fn streak_pct(s: &SpendingStreak) -> f64 {
     if s.target_days <= 0 {
         return 0.0;
     }

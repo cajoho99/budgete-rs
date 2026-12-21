@@ -60,6 +60,7 @@ pub use server_fns::budget_period::*;
 pub use server_fns::budgets::*;
 pub use server_fns::categories::*;
 pub use server_fns::category_purchases::*;
+pub use server_fns::checkup::*;
 pub use server_fns::dashboard::*;
 pub use server_fns::goals::*;
 pub use server_fns::groups::*;
