@@ -429,10 +429,17 @@ pub async fn get_budget_overview(period_offset: i32) -> Result<BudgetOverview, S
                 }
                 _ => Decimal::ZERO,
             };
-            let mut monthly_budget = own_monthly_budget;
-            let mut subcategories: Vec<SubcategoryEnvelope> = subs_by_parent
-                .remove(&id)
-                .unwrap_or_default()
+            let sub_rows = subs_by_parent.remove(&id).unwrap_or_default();
+            // Parents with subcategories no longer carry a budget of their own;
+            // their total is always the sum of their subcategory budgets.
+            let parent_has_subs = !sub_rows.is_empty();
+            let stored_own_monthly_budget = own_monthly_budget;
+            let mut monthly_budget = if parent_has_subs {
+                None
+            } else {
+                own_monthly_budget
+            };
+            let mut subcategories: Vec<SubcategoryEnvelope> = sub_rows
                 .into_iter()
                 .map(|(sub_id, sub_name, sub_color)| {
                     let net = leaf_now.get(&sub_id).copied().unwrap_or_default();
@@ -475,7 +482,11 @@ pub async fn get_budget_overview(period_offset: i32) -> Result<BudgetOverview, S
                 kind_chosen: chosen.is_some(),
                 budget,
                 monthly_budget,
-                own_monthly_budget,
+                own_monthly_budget: if parent_has_subs {
+                    None
+                } else {
+                    stored_own_monthly_budget
+                },
                 spent: outcome(kind, net_now),
                 suggested: suggest(outcome(kind, net_hist), periods_with_data, config.as_ref()),
                 rollover,

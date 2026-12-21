@@ -959,6 +959,16 @@
     }
   }
 
+  &__readonly,
+  &__readonly:disabled {
+    background: var(--bg-row-alt);
+    color: var(--text-muted);
+    -webkit-text-fill-color: var(--text-muted);
+    border-color: var(--border);
+    cursor: not-allowed;
+    opacity: 1;
+  }
+
   &__section {
     margin-bottom: 14px;
 

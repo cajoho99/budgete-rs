@@ -1139,11 +1139,18 @@ fn BudgetEditor(
         .iter()
         .any(|id| suggestions.get(id).is_some_and(|s| *s > Decimal::ZERO));
 
+    let parents_with_subs: HashSet<Uuid> = subs_by_parent
+        .iter()
+        .filter(|(_, subs)| !subs.is_empty())
+        .map(|(pid, _)| *pid)
+        .collect();
+
     // Totals per section for the footer.
     let section_sum = |kind: BudgetKind| -> Decimal {
         all_ids
             .iter()
             .filter(|id| kind_for(id) == kind)
+            .filter(|id| !parents_with_subs.contains(id))
             .filter_map(|id| values.read().get(id).and_then(|v| parse_amount(v)))
             .sum()
     };
@@ -1154,7 +1161,11 @@ fn BudgetEditor(
 
     let fill_suggestions = {
         let suggestions = suggestions.clone();
-        let ids = all_ids.clone();
+        let ids: Vec<Uuid> = all_ids
+            .iter()
+            .filter(|id| !parents_with_subs.contains(id))
+            .copied()
+            .collect();
         move |_| {
             let mut v = values.write();
             for id in &ids {
@@ -1166,17 +1177,15 @@ fn BudgetEditor(
     };
 
     let sub_parent_for_save = sub_parent.clone();
+    let parents_with_subs: HashSet<Uuid> = subs_by_parent
+        .iter()
+        .filter(|(_, subs)| !subs.is_empty())
+        .map(|(pid, _)| *pid)
+        .collect();
+    let parents_with_subs_for_save = parents_with_subs.clone();
     let save = move |_| {
         let mut amounts = Vec::new();
         for id in &all_ids {
-            let raw = values.read().get(id).cloned().unwrap_or_default();
-            let Some(amount) = parse_amount(&raw) else {
-                error.set(Some(l.s(
-                    format!("\u{201c}{raw}\u{201d} doesn't look like an amount."),
-                    format!("\u{201d}{raw}\u{201d} ser inte ut som ett belopp."),
-                )));
-                return;
-            };
             let kind = {
                 let map = kinds.read();
                 map.get(id)
@@ -1187,6 +1196,25 @@ fn BudgetEditor(
                             .and_then(|pid| map.get(pid).copied())
                     })
                     .unwrap_or(BudgetKind::Variable)
+            };
+            // Parents with subcategories are read-only totals; clear any old
+            // budget stored directly on the parent so it isn't double counted.
+            if parents_with_subs_for_save.contains(id) {
+                amounts.push(BudgetAmount {
+                    category_id: *id,
+                    amount: Decimal::ZERO,
+                    kind,
+                    rollover: false,
+                });
+                continue;
+            }
+            let raw = values.read().get(id).cloned().unwrap_or_default();
+            let Some(amount) = parse_amount(&raw) else {
+                error.set(Some(l.s(
+                    format!("\u{201c}{raw}\u{201d} doesn't look like an amount."),
+                    format!("\u{201d}{raw}\u{201d} ser inte ut som ett belopp."),
+                )));
+                return;
             };
             let is_top = !sub_parent_for_save.contains_key(id);
             amounts.push(BudgetAmount {
@@ -1244,6 +1272,16 @@ fn BudgetEditor(
                                 let value = values.read().get(&id).cloned().unwrap_or_default();
                                 let rolls = rollovers.read().get(&id).copied().unwrap_or(false);
                                 let subs = subs_by_parent.get(&id).cloned().unwrap_or_default();
+                                let has_subs = !subs.is_empty();
+                                let sub_total: Decimal = subs
+                                    .iter()
+                                    .filter_map(|sub| {
+                                        values
+                                            .read()
+                                            .get(&sub.id)
+                                            .and_then(|v| parse_amount(v))
+                                    })
+                                    .sum();
                                 rsx! {
                                     li { key: "{id}", class: "budget-editor__row",
                                         span { class: "envelope__dot", style: "background: {c.color};" }
@@ -1270,7 +1308,7 @@ fn BudgetEditor(
                                                 option { value: "{k.as_str()}", selected: k == kind, "{kind_label(l, k)}" }
                                             }
                                         }
-                                        if suggested > Decimal::ZERO {
+                                        if !has_subs && suggested > Decimal::ZERO {
                                             button {
                                                 class: "budget-editor__suggest",
                                                 title: l.t("Use the suggestion", "Använd förslaget"),
@@ -1281,7 +1319,7 @@ fn BudgetEditor(
                                                 )}
                                             }
                                         }
-                                        if kind.is_spending() {
+                                        if kind.is_spending() && !has_subs {
                                             label { class: "checkbox-row checkbox-row--sm budget-editor__rollover",
                                                 title: l.t(
                                                     "Carry what's left (or overspent) into the next period",
@@ -1296,14 +1334,29 @@ fn BudgetEditor(
                                             }
                                         }
                                         span { class: "budget-editor__input",
-                                            input {
-                                                id: "budget-{id}",
-                                                class: "input-std",
-                                                r#type: "text",
-                                                inputmode: "numeric",
-                                                placeholder: "0",
-                                                value,
-                                                oninput: move |e| { values.write().insert(id, e.value()); },
+                                            if has_subs {
+                                                input {
+                                                    class: "input-std budget-editor__readonly",
+                                                    r#type: "text",
+                                                    readonly: true,
+                                                    disabled: true,
+                                                    tabindex: "-1",
+                                                    value: "{plain_number(sub_total)}",
+                                                    title: l.t(
+                                                        "Total of subcategories – edit the subcategories below",
+                                                        "Summa av underkategorier – ändra underkategorierna nedan",
+                                                    ),
+                                                }
+                                            } else {
+                                                input {
+                                                    id: "budget-{id}",
+                                                    class: "input-std",
+                                                    r#type: "text",
+                                                    inputmode: "numeric",
+                                                    placeholder: "0",
+                                                    value,
+                                                    oninput: move |e| { values.write().insert(id, e.value()); },
+                                                }
                                             }
                                             span { "kr" }
                                         }
