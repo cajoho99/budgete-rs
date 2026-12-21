@@ -555,6 +555,7 @@ fn GoalsStep(data: WeeklyCheckup) -> Element {
             )}
         }
 
+        div { class: "checkup-columns",
         div { class: "checkup-card",
             h3 { {l.t("Savings goals", "Sparmål")} }
             if data.goals.is_empty() {
@@ -643,6 +644,7 @@ fn GoalsStep(data: WeeklyCheckup) -> Element {
                     Icon { name: "chevron-right" }
                 }
             }
+        }
         }
     }
 }

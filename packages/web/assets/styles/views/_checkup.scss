@@ -1,7 +1,8 @@
 // ── Guided weekly checkup ─────────────────────────────────────────────────
 
 .checkup-view {
-  max-width: 980px;
+  width: 100%;
+  max-width: 1350px;
 }
 
 .checkup-badge {
@@ -127,7 +128,20 @@
 }
 
 .checkup-body {
-  padding: 22px 24px 10px;
+  padding: clamp(20px, 2.5vw, 34px) clamp(16px, 2.5vw, 36px) 12px;
+}
+
+.checkup-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 16px;
+}
+
+@media (min-width: 1100px) {
+  .checkup-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
 }
 
 .checkup-title {
@@ -400,12 +414,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 24px 18px;
+  padding: 12px clamp(16px, 2.5vw, 36px) 20px;
   border-top: 1px solid var(--border-subtle);
 }
 
 .checkup-done {
-  max-width: 560px;
+  max-width: 680px;
   margin: 20px auto 0;
   padding: 34px 28px;
   border-radius: 20px;
