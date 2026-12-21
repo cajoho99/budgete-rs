@@ -63,6 +63,7 @@ fn OverviewContent(overview: BudgetOverview, on_saved: EventHandler<()>) -> Elem
 
             if has_budget {
                 super::budget::BudgetHero { overview: overview.clone() }
+                SpendableCategories { overview: overview.clone(), on_saved }
             }
 
             if overview.unsorted_count > 0 {
@@ -79,9 +80,6 @@ fn OverviewContent(overview: BudgetOverview, on_saved: EventHandler<()>) -> Elem
 
             div { class: "overview-columns",
                 div { class: "overview-column",
-                    if has_budget {
-                        SpendableCategories { overview: overview.clone(), on_saved }
-                    }
                     super::budget::BudgetOverviewPanel { envelopes: overview.envelopes.clone() }
                     super::calendar::PurchaseCalendar {
                         period_start: insights.period_start,
