@@ -4,16 +4,11 @@
   width: 100%;
   padding: 36px clamp(20px, 3vw, 48px) 40px;
 
-  &--narrow {
-    max-width: 640px;
-  }
-  &--wide {
-    max-width: none;
-  }
-
-  // Upload page needs extra width for the manual bulk-entry table.
+  // Single-column pages also use the full available width.
+  &--narrow,
+  &--wide,
   &--upload {
-    max-width: 980px;
+    max-width: none;
   }
 }
 
