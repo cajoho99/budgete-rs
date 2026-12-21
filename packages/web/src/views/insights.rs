@@ -42,25 +42,43 @@ fn category_label(l: Lang, cat: &CategoryInsight) -> String {
 /// fresh household with no purchases in any recent period.
 #[component]
 pub fn SpendingInsightsSection(overview: BudgetOverview) -> Element {
+    let l = use_lang();
     let insights = overview.insights.clone();
     if insights.purchase_count == 0 && insights.repeated_spends.is_empty() {
         return rsx! {};
     }
     rsx! {
         WaysToSavePanel { overview: overview.clone() }
-        div { class: "insights-grid",
-            CommonSpendsPanel { spends: insights.common_spends.clone() }
-            RepeatedSpendsPanel {
-                repeated: insights.repeated_spends.clone(),
-                lookback_start: insights.lookback_start,
-                lookback_periods: insights.lookback_periods,
+        details { class: "home-more",
+            summary { class: "home-more__summary",
+                span { class: "home-more__title",
+                    Icon { name: "pie" }
+                    {l.t("More: spending patterns & calendar", "Mer: mönster & kalender")}
+                }
+                span { class: "home-more__hint",
+                    {l.t(
+                        "Common places, repeated spending and purchases by day",
+                        "Vanligaste ställen, återkommande köp och köp per dag",
+                    )}
+                }
+                span { class: "home-more__chevron", Icon { name: "chevron-right" } }
             }
-        }
-        PurchaseCalendar {
-            period_start: insights.period_start,
-            period_end: insights.period_end,
-            today: overview.today,
-            days: insights.calendar.clone(),
+            div { class: "home-more__body",
+                div { class: "insights-grid",
+                    CommonSpendsPanel { spends: insights.common_spends.clone() }
+                    RepeatedSpendsPanel {
+                        repeated: insights.repeated_spends.clone(),
+                        lookback_start: insights.lookback_start,
+                        lookback_periods: insights.lookback_periods,
+                    }
+                }
+                PurchaseCalendar {
+                    period_start: insights.period_start,
+                    period_end: insights.period_end,
+                    today: overview.today,
+                    days: insights.calendar.clone(),
+                }
+            }
         }
     }
 }

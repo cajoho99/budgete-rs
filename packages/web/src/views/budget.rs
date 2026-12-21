@@ -105,9 +105,13 @@ fn BudgetContent(
                         period_end: overview.period_end,
                         on_edit: move |_| editing.set(true),
                     }
-                    super::goals::GoalsSummary {}
                 }
-                super::streaks::StreaksSummary {}
+                div { class: "home-goals-grid",
+                    if has_budget {
+                        super::goals::GoalsSummary {}
+                    }
+                    super::streaks::StreaksSummary {}
+                }
             }
         }
     }
@@ -597,13 +601,26 @@ fn BudgetSheet(
         h2 { class: "budget-section-title", {l.t("The budget in detail", "Budgeten i detalj")} }
         div { class: "sheet-grid",
             for kind in KINDS {
-                SheetSection {
-                    key: "{kind.as_str()}",
-                    kind,
-                    rows: envelopes.iter().filter(|e| e.kind == kind).cloned().collect::<Vec<_>>(),
-                    period_start,
-                    period_end,
-                    on_edit,
+                {
+                    let rows: Vec<Envelope> = envelopes
+                        .iter()
+                        .filter(|e| e.kind == kind)
+                        .cloned()
+                        .collect();
+                    if rows.is_empty() {
+                        rsx! {}
+                    } else {
+                        rsx! {
+                            SheetSection {
+                                key: "{kind.as_str()}",
+                                kind,
+                                rows,
+                                period_start,
+                                period_end,
+                                on_edit,
+                            }
+                        }
+                    }
                 }
             }
         }
