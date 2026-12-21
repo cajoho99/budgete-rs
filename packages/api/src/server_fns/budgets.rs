@@ -250,6 +250,36 @@ async fn spending_by_top_category(
     Ok(rows.into_iter().collect())
 }
 
+/// Sum of the budgets stored for one category between `from` (inclusive) and
+/// `to` (exclusive), used when carrying rollover across monthly budgets.
+#[cfg(feature = "server")]
+async fn budget_sums_between(
+    household_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<HashMap<Uuid, Decimal>, ServerFnError> {
+    if from >= to {
+        return Ok(HashMap::new());
+    }
+    let rows: Vec<(Uuid, Decimal)> = sqlx::query_as(
+        r#"
+        SELECT category_id, COALESCE(SUM(amount), 0)
+        FROM budgets
+        WHERE household_id = $1
+          AND period_start >= $2
+          AND period_start < $3
+        GROUP BY category_id
+        "#,
+    )
+    .bind(household_id)
+    .bind(from)
+    .bind(to)
+    .fetch_all(pool())
+    .await
+    .map_err(db_err)?;
+    Ok(rows.into_iter().collect())
+}
+
 /// Net spending per exact (leaf) category in a date range. Used to break
 /// top-level budget rows down into subcategories.
 #[cfg(feature = "server")]
@@ -287,16 +317,16 @@ async fn spending_by_leaf_category(
 /// The Budget page's data: one envelope per top-level spending category for
 /// the current period, plus income and unsorted purchases.
 #[server]
-pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
+pub async fn get_budget_overview(period_offset: i32) -> Result<BudgetOverview, ServerFnError> {
     let household_id = current_household_id().await?;
     let db = pool();
     let today = chrono::Local::now().date_naive();
     let config = crate::server_fns::budget_period::get_budget_period().await?;
-    let (start, end) = budget_period(config.as_ref(), today, 0);
+    let (start, end) = budget_period(config.as_ref(), today, period_offset);
 
     // Spending now, and over the earlier periods used for suggestions.
     let spent_now = spending_by_top_category(household_id, start, end).await?;
-    let hist_start = budget_period(config.as_ref(), today, -SUGGESTION_PERIODS).0;
+    let hist_start = budget_period(config.as_ref(), today, period_offset - SUGGESTION_PERIODS).0;
     let hist_end = start - Duration::days(1);
     let spent_hist = spending_by_top_category(household_id, hist_start, hist_end).await?;
 
@@ -310,7 +340,7 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
     .map_err(db_err)?;
     let periods_with_data = (1..=SUGGESTION_PERIODS)
         .filter(|i| {
-            let (_, p_end) = budget_period(config.as_ref(), today, -i);
+            let (_, p_end) = budget_period(config.as_ref(), today, period_offset - i);
             first_date.is_some_and(|f| f <= p_end)
         })
         .count() as i32;
@@ -338,13 +368,14 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
     }
     let leaf_now = spending_by_leaf_category(household_id, start, end).await?;
 
-    // category → (amount, rollover since)
+    // category → (amount, rollover since) for the selected period only.
     let budgets: HashMap<Uuid, (Decimal, Option<NaiveDate>)> =
         sqlx::query_as::<_, (Uuid, Decimal, bool, Option<NaiveDate>)>(
             "SELECT category_id, amount, rollover, rollover_since FROM budgets \
-             WHERE household_id = $1",
+             WHERE household_id = $1 AND period_start = $2",
         )
         .bind(household_id)
+        .bind(start)
         .fetch_all(db)
         .await
         .map_err(db_err)?
@@ -352,20 +383,22 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
         .map(|(id, amount, rollover, since)| (id, (amount, since.filter(|_| rollover))))
         .collect();
 
-    // Spending in the periods each rollover budget counts back over. Most
-    // households switch rollover on once, so this is usually one query.
+    // Spending and earlier monthly budgets since each rollover started.
     let mut spent_since: HashMap<NaiveDate, HashMap<Uuid, Decimal>> = HashMap::new();
-    let mut rollover_span: HashMap<Uuid, (u32, NaiveDate)> = HashMap::new();
-    for (id, (_, since)) in &budgets {
-        let Some(span) = since.and_then(|s| rollover_periods(config.as_ref(), today, s)) else {
-            continue;
-        };
-        if let std::collections::hash_map::Entry::Vacant(slot) = spent_since.entry(span.1) {
-            slot.insert(
-                spending_by_top_category(household_id, span.1, start - Duration::days(1)).await?,
-            );
-        }
-        rollover_span.insert(*id, span);
+    let mut budget_since: HashMap<NaiveDate, HashMap<Uuid, Decimal>> = HashMap::new();
+    let mut since_dates: Vec<NaiveDate> = budgets
+        .values()
+        .filter_map(|(_, since)| *since)
+        .filter(|since| *since < start)
+        .collect();
+    since_dates.sort_unstable();
+    since_dates.dedup();
+    for since in since_dates {
+        let spent =
+            spending_by_top_category(household_id, since, start - Duration::days(1)).await?;
+        spent_since.insert(since, spent);
+        let sums = budget_sums_between(household_id, since, start).await?;
+        budget_since.insert(since, sums);
     }
 
     let mut envelopes: Vec<Envelope> = top_categories
@@ -377,16 +410,21 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
             let kind = chosen.unwrap_or_else(|| infer_kind(net_now + net_hist));
             let monthly_budget = budgets.get(&id).map(|(amount, _)| *amount);
             let budget = monthly_budget.map(|amount| period_budget(amount, config.as_ref()));
-            let rollover =
-                kind.is_spending() && budgets.get(&id).is_some_and(|(_, since)| since.is_some());
-            let carried = match (rollover, budget, rollover_span.get(&id)) {
-                (true, Some(amount), Some((periods, from))) => {
-                    let net = spent_since
-                        .get(from)
+            let rollover_since = budgets.get(&id).and_then(|(_, since)| *since);
+            let rollover = kind.is_spending() && rollover_since.is_some();
+            let carried = match (rollover, rollover_since) {
+                (true, Some(since)) if since < start => {
+                    let net_spent = spent_since
+                        .get(&since)
                         .and_then(|m| m.get(&id))
                         .copied()
                         .unwrap_or_default();
-                    carried_amount(*periods, amount, outcome(kind, net))
+                    let prior_budget = budget_since
+                        .get(&since)
+                        .and_then(|m| m.get(&id))
+                        .copied()
+                        .unwrap_or_default();
+                    prior_budget - outcome(kind, net_spent)
                 }
                 _ => Decimal::ZERO,
             };
@@ -473,8 +511,13 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
 
     // Patterns use the configured budget period (not calendar months) and look
     // back over several such periods to find repeated spending.
-    let (prev_start, prev_end) = budget_period(config.as_ref(), today, -1);
-    let lookback_start = budget_period(config.as_ref(), today, -(INSIGHT_LOOKBACK_PERIODS - 1)).0;
+    let (prev_start, prev_end) = budget_period(config.as_ref(), today, period_offset - 1);
+    let lookback_start = budget_period(
+        config.as_ref(),
+        today,
+        period_offset - (INSIGHT_LOOKBACK_PERIODS - 1),
+    )
+    .0;
     let items = spending_items(household_id, lookback_start, end).await?;
     let insights = build_insights(
         &items,
@@ -499,14 +542,15 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
     })
 }
 
-/// Store budgets for the given top-level categories. An amount of zero (or
-/// less) removes that category's budget.
+/// Store budgets for the given top-level categories in one budget period
+/// (month). An amount of zero (or less) removes that category's budget for
+/// that period only.
 #[server]
-pub async fn set_budgets(amounts: Vec<BudgetAmount>) -> Result<(), ServerFnError> {
+pub async fn set_budgets(
+    amounts: Vec<BudgetAmount>,
+    period_start: NaiveDate,
+) -> Result<(), ServerFnError> {
     let household_id = current_household_id().await?;
-    let today = chrono::Local::now().date_naive();
-    let config = crate::server_fns::budget_period::get_budget_period().await?;
-    let (period_start, _) = budget_period(config.as_ref(), today, 0);
     let mut tx = pool().begin().await.map_err(db_err)?;
 
     for BudgetAmount {
@@ -539,29 +583,41 @@ pub async fn set_budgets(amounts: Vec<BudgetAmount>) -> Result<(), ServerFnError
             .map_err(db_err)?;
 
         if amount <= Decimal::ZERO {
-            sqlx::query("DELETE FROM budgets WHERE household_id = $1 AND category_id = $2")
-                .bind(household_id)
-                .bind(category_id)
-                .execute(&mut *tx)
-                .await
-                .map_err(db_err)?;
-        } else {
-            // Switching rollover on starts counting from this period; keeping
-            // it on keeps the original start; switching it off forgets it.
             sqlx::query(
-                "INSERT INTO budgets (household_id, category_id, amount, rollover, rollover_since) \
-                 VALUES ($1, $2, $3, $4, CASE WHEN $4 THEN $5::date END) \
-                 ON CONFLICT (household_id, category_id) DO UPDATE SET \
-                     amount = EXCLUDED.amount, \
-                     rollover = EXCLUDED.rollover, \
-                     rollover_since = CASE WHEN EXCLUDED.rollover \
-                         THEN COALESCE(budgets.rollover_since, EXCLUDED.rollover_since) END",
+                "DELETE FROM budgets \
+                 WHERE household_id = $1 AND category_id = $2 AND period_start = $3",
             )
             .bind(household_id)
             .bind(category_id)
+            .bind(period_start)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err)?;
+        } else {
+            // Switching rollover on starts counting from this period (or keeps
+            // an earlier start if the category already rolled over); switching
+            // it off forgets it.
+            sqlx::query(
+                "INSERT INTO budgets \
+                     (household_id, category_id, period_start, amount, rollover, rollover_since) \
+                 VALUES ($1, $2, $3, $4, $5, CASE WHEN $5 THEN $3::date END) \
+                 ON CONFLICT (household_id, category_id, period_start) DO UPDATE SET \
+                     amount = EXCLUDED.amount, \
+                     rollover = EXCLUDED.rollover, \
+                     rollover_since = CASE WHEN EXCLUDED.rollover \
+                         THEN COALESCE( \
+                             (SELECT MIN(b.rollover_since) FROM budgets b \
+                              WHERE b.household_id = $1 AND b.category_id = $2 \
+                                AND b.rollover AND b.period_start < $3), \
+                             budgets.rollover_since, \
+                             EXCLUDED.rollover_since) \
+                         ELSE NULL END",
+            )
+            .bind(household_id)
+            .bind(category_id)
+            .bind(period_start)
             .bind(amount.round_dp(2))
             .bind(rollover)
-            .bind(period_start)
             .execute(&mut *tx)
             .await
             .map_err(db_err)?;

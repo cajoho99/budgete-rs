@@ -198,20 +198,25 @@
 }
 
 .tips-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 12px;
+  column-width: 220px;
+  column-gap: 12px;
+  margin-bottom: -12px;
 }
 
 .tip-card {
   display: flex;
   align-items: flex-start;
   gap: 10px;
+  margin: 0 0 12px;
   padding: 12px 14px;
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--bg-card-alt);
   min-width: 0;
+  width: 100%;
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+  page-break-inside: avoid;
 
   &__text {
     min-width: 0;

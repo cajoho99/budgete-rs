@@ -13,7 +13,7 @@ use crate::Route;
 #[component]
 pub fn Overview() -> Element {
     let l = use_lang();
-    let overview = use_server_future(get_budget_overview)?;
+    let overview = use_server_future(move || get_budget_overview(0))?;
 
     match overview() {
         None => rsx! {

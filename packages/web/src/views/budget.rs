@@ -19,7 +19,8 @@ use crate::Route;
 #[component]
 pub fn Budget() -> Element {
     let l = use_lang();
-    let mut overview = use_server_future(get_budget_overview)?;
+    let period_offset = use_signal(|| 0i32);
+    let mut overview = use_server_future(move || get_budget_overview(period_offset()))?;
     let mut editing = use_signal(|| false);
 
     let on_saved = move |_| {
@@ -30,7 +31,9 @@ pub fn Budget() -> Element {
     match overview() {
         None => rsx! { p { class: "view empty-state", {l.t("Loading…", "Laddar…")} } },
         Some(Err(e)) => rsx! { p { class: "view text-error", "{l.t(\"Error\", \"Fel\")}: {e}" } },
-        Some(Ok(o)) => rsx! { BudgetContent { overview: o, editing, on_saved } },
+        Some(Ok(o)) => rsx! {
+            BudgetContent { overview: o, editing, on_saved, period_offset }
+        },
     }
 }
 
@@ -39,10 +42,11 @@ fn BudgetContent(
     overview: BudgetOverview,
     editing: Signal<bool>,
     on_saved: EventHandler<()>,
+    period_offset: Signal<i32>,
 ) -> Element {
     let l = use_lang();
     let has_budget = overview.envelopes.iter().any(|e| e.budget.is_some());
-    let period = period_label(l, overview.period_start, overview.period_end);
+    let period = budget_month_label(l, overview.period_start, overview.period_end);
 
     let subtitle = if has_budget {
         l.t(
@@ -59,7 +63,7 @@ fn BudgetContent(
     rsx! {
         div { class: "view budget-view",
             PageHeader {
-                eyebrow: period,
+                eyebrow: period.clone(),
                 title: l.t("Our budget", "Vår budget"),
                 subtitle,
                 if has_budget && !editing() {
@@ -72,15 +76,51 @@ fn BudgetContent(
                 }
             }
 
+            div { class: "budget-month-nav",
+                button {
+                    class: "btn-ghost btn-ghost--sm",
+                    onclick: move |_| {
+                        editing.set(false);
+                        period_offset.set(period_offset() - 1);
+                    },
+                    Icon { name: "chevron-left" }
+                    {l.t("Previous", "Föregående")}
+                }
+                div { class: "budget-month-nav__current",
+                    span { class: "budget-month-nav__label", "{period}" }
+                    if period_offset() != 0 {
+                        button {
+                            class: "btn-text",
+                            onclick: move |_| {
+                                editing.set(false);
+                                period_offset.set(0);
+                            },
+                            {l.t("This month", "Denna månad")}
+                        }
+                    }
+                }
+                button {
+                    class: "btn-ghost btn-ghost--sm",
+                    onclick: move |_| {
+                        editing.set(false);
+                        period_offset.set(period_offset() + 1);
+                    },
+                    {l.t("Next", "Nästa")}
+                    Icon { name: "chevron-right" }
+                }
+            }
+
             if editing() {
                 BudgetEditor {
                     envelopes: overview.envelopes.clone(),
+                    period_start: overview.period_start,
                     on_saved,
                     on_cancel: move |_| editing.set(false),
                 }
             } else if !has_budget {
                 BudgetIntro {
                     envelopes: overview.envelopes.clone(),
+                    period_start: overview.period_start,
                     on_saved,
                     on_customize: move |_| editing.set(true),
                 }
@@ -643,6 +683,8 @@ fn SheetSection(
     let (total_b, total_a) = section_totals(&rows, kind);
     let total_carried: Decimal = rows.iter().map(|e| e.carried).sum();
     let total_diff = difference(kind, total_b + total_carried, total_a);
+    // Subcategories start visible and fold into their parent when it is clicked.
+    let mut collapsed: Signal<HashSet<Uuid>> = use_signal(HashSet::new);
     let mut expanded: Signal<HashSet<Uuid>> = use_signal(HashSet::new);
 
     rsx! {
@@ -686,18 +728,30 @@ fn SheetSection(
                             let over = kind.is_spending() && e.budget.is_some() && e.spent > available;
                             let carried_note = (e.rollover && e.carried.round() != Decimal::ZERO)
                                 .then(|| fmt_signed_kr(e.carried));
-                            let is_open = expanded().contains(&eid);
+                            let has_subs = !e.subcategories.is_empty();
+                            let is_collapsed = collapsed().contains(&eid);
+                            let detail_open = !has_subs && expanded().contains(&eid);
+                            let is_open = if has_subs { !is_collapsed } else { detail_open };
                             rsx! {
                                 tr {
                                     key: "{eid}",
                                     class: if is_open { "sheet__row sheet__row--clickable sheet__row--open" } else { "sheet__row sheet__row--clickable" },
                                     "aria-expanded": "{is_open}",
                                     onclick: move |_| {
-                                        let mut exp = expanded.write();
-                                        if exp.contains(&eid) {
-                                            exp.remove(&eid);
+                                        if has_subs {
+                                            let mut col = collapsed.write();
+                                            if col.contains(&eid) {
+                                                col.remove(&eid);
+                                            } else {
+                                                col.insert(eid);
+                                            }
                                         } else {
-                                            exp.insert(eid);
+                                            let mut exp = expanded.write();
+                                            if exp.contains(&eid) {
+                                                exp.remove(&eid);
+                                            } else {
+                                                exp.insert(eid);
+                                            }
                                         }
                                     },
                                     td { class: "sheet__name",
@@ -743,7 +797,7 @@ fn SheetSection(
                                         if e.budget.is_some() { "{fmt_signed_kr(diff)}" } else { "–" }
                                     }
                                 }
-                                if is_open {
+                                if detail_open {
                                     tr { key: "detail-{eid}", class: "sheet__detail-row",
                                         td { colspan: "4",
                                             super::category_details::CategoryPurchasesDetail {
@@ -754,39 +808,42 @@ fn SheetSection(
                                         }
                                     }
                                 }
-                                for sub in e.subcategories.iter() {
-                                    {
-                                        let sid = sub.category_id;
-                                        let sub_open = expanded().contains(&sid);
-                                        rsx! {
-                                            tr {
-                                                key: "sub-{sid}",
-                                                class: if sub_open { "sheet__row sheet__row--sub sheet__row--clickable sheet__row--open" } else { "sheet__row sheet__row--sub sheet__row--clickable" },
-                                                "aria-expanded": "{sub_open}",
-                                                onclick: move |_| {
-                                                    let mut exp = expanded.write();
-                                                    if exp.contains(&sid) {
-                                                        exp.remove(&sid);
-                                                    } else {
-                                                        exp.insert(sid);
+                                if !has_subs || !is_collapsed {
+                                    for sub in e.subcategories.iter() {
+                                        {
+                                            let sid = sub.category_id;
+                                            let sub_open = expanded().contains(&sid);
+                                            rsx! {
+                                                tr {
+                                                    key: "sub-{sid}",
+                                                    class: if sub_open { "sheet__row sheet__row--sub sheet__row--clickable sheet__row--open" } else { "sheet__row sheet__row--sub sheet__row--clickable" },
+                                                    "aria-expanded": "{sub_open}",
+                                                    onclick: move |_| {
+                                                        let mut exp = expanded.write();
+                                                        if exp.contains(&sid) {
+                                                            exp.remove(&sid);
+                                                        } else {
+                                                            exp.insert(sid);
+                                                        }
+                                                    },
+                                                    td { class: "sheet__name sheet__name--sub",
+                                                        span { class: "sheet__branch" }
+                                                        span { class: "sheet__cat-chevron", Icon { name: "chevron-right" } }
+                                                        span { class: "envelope__dot", style: "background: {sub.color};" }
+                                                        span { class: "sheet__name-text", "{sub.name}" }
                                                     }
-                                                },
-                                                td { class: "sheet__name sheet__name--sub",
-                                                    span { class: "sheet__cat-chevron", Icon { name: "chevron-right" } }
-                                                    span { class: "envelope__dot", style: "background: {sub.color};" }
-                                                    span { class: "sheet__name-text", "{sub.name}" }
+                                                    td { class: "num muted", "–" }
+                                                    td { class: if sub.spent == Decimal::ZERO { "num muted" } else { "num" }, "{fmt_kr(sub.spent)}" }
+                                                    td { class: "num muted", "–" }
                                                 }
-                                                td { class: "num muted", "–" }
-                                                td { class: if sub.spent == Decimal::ZERO { "num muted" } else { "num" }, "{fmt_kr(sub.spent)}" }
-                                                td { class: "num muted", "–" }
-                                            }
-                                            if sub_open {
-                                                tr { key: "detail-sub-{sid}", class: "sheet__detail-row",
-                                                    td { colspan: "4",
-                                                        super::category_details::CategoryPurchasesDetail {
-                                                            category_id: sid,
-                                                            period_start,
-                                                            period_end,
+                                                if sub_open {
+                                                    tr { key: "detail-sub-{sid}", class: "sheet__detail-row",
+                                                        td { colspan: "4",
+                                                            super::category_details::CategoryPurchasesDetail {
+                                                                category_id: sid,
+                                                                period_start,
+                                                                period_end,
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -820,6 +877,7 @@ fn SheetSection(
 #[component]
 fn BudgetIntro(
     envelopes: Vec<Envelope>,
+    period_start: NaiveDate,
     on_saved: EventHandler<()>,
     on_customize: EventHandler<()>,
 ) -> Element {
@@ -849,7 +907,7 @@ fn BudgetIntro(
         let amounts = to_save.clone();
         spawn(async move {
             saving.set(true);
-            match set_budgets(amounts).await {
+            match set_budgets(amounts, period_start).await {
                 Ok(()) => on_saved.call(()),
                 Err(e) => error.set(Some(e.to_string())),
             }
@@ -939,6 +997,7 @@ fn BudgetIntro(
 #[component]
 fn BudgetEditor(
     envelopes: Vec<Envelope>,
+    period_start: NaiveDate,
     on_saved: EventHandler<()>,
     on_cancel: EventHandler<()>,
 ) -> Element {
@@ -1057,7 +1116,7 @@ fn BudgetEditor(
         error.set(None);
         spawn(async move {
             saving.set(true);
-            match set_budgets(amounts).await {
+            match set_budgets(amounts, period_start).await {
                 Ok(()) => on_saved.call(()),
                 Err(e) => error.set(Some(e.to_string())),
             }
@@ -1235,6 +1294,19 @@ fn short_date(l: Lang, d: NaiveDate) -> String {
 }
 
 /// "1–31 December" for a calendar month, "25 Nov – 24 Dec" otherwise.
+/// Month/period label for the Budget page navigation, including the year.
+fn budget_month_label(l: Lang, start: NaiveDate, end: NaiveDate) -> String {
+    if start.month() == end.month() && start.year() == end.year() {
+        let month = match l {
+            Lang::Sv => l.month_name(start.month()).to_string(),
+            Lang::En => capitalize(l.month_name(start.month())),
+        };
+        format!("{month} {}", start.year())
+    } else {
+        format!("{} {}", period_label(l, start, end), end.year())
+    }
+}
+
 pub(crate) fn period_label(l: Lang, start: NaiveDate, end: NaiveDate) -> String {
     if start.month() == end.month() && start.year() == end.year() {
         // Swedish month names stay lowercase; English ones are capitalised.

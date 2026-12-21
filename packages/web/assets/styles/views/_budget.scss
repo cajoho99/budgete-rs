@@ -7,6 +7,36 @@
   height: 15px;
 }
 
+.budget-month-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: -8px 0 20px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+
+  &__current {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  &__label {
+    font-family: var(--serif);
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    text-transform: capitalize;
+    color: var(--text-primary);
+    text-align: center;
+  }
+}
+
 // ── Hero: left to spend ──────────────────────────────────────────────────
 
 .budget-hero {
@@ -497,23 +527,43 @@
     white-space: nowrap;
   }
 
+  &__row {
+    td {
+      background: var(--bg-card);
+      transition: background-color 0.12s ease;
+    }
+
+    .sheet__name-text {
+      font-weight: 650;
+    }
+
+    td:first-child {
+      box-shadow: inset 3px 0 0 var(--kind-solid);
+    }
+  }
+
   &__row--clickable {
     cursor: pointer;
 
-    &:hover {
+    &:hover td {
       background: var(--bg-hover);
     }
   }
 
-  &__row--open {
+  &__row--open td {
     background: var(--bg-card-alt);
   }
 
   &__row--sub {
-    background: color-mix(in srgb, var(--bg-card-alt) 60%, transparent);
+    td {
+      padding-top: 6px;
+      padding-bottom: 6px;
+      background: color-mix(in srgb, var(--kind-tint) 26%, var(--bg-card-alt));
+    }
 
-    td.sheet__name {
-      padding-left: 38px;
+    td:first-child {
+      padding-left: 40px;
+      box-shadow: none;
     }
 
     .sheet__name-text {
@@ -526,6 +576,22 @@
       width: 9px;
       height: 9px;
     }
+
+    &.sheet__row--open td,
+    &:hover td {
+      background: color-mix(in srgb, var(--kind-tint) 42%, var(--bg-card-alt));
+    }
+  }
+
+  &__branch {
+    display: inline-block;
+    width: 14px;
+    height: 13px;
+    margin-right: 5px;
+    vertical-align: -4px;
+    border-left: 1.5px solid var(--border-input);
+    border-bottom: 1.5px solid var(--border-input);
+    border-bottom-left-radius: 5px;
   }
 
   &__cat-chevron {
