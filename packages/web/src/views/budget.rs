@@ -102,7 +102,7 @@ fn BudgetContent(
 // ---------------------------------------------------------------------------
 
 #[component]
-fn BudgetHero(overview: BudgetOverview) -> Element {
+pub fn BudgetHero(overview: BudgetOverview) -> Element {
     let l = use_lang();
     let budgeted: Vec<&Envelope> = overview
         .envelopes
@@ -378,9 +378,16 @@ fn percent(part: Decimal, whole: Decimal) -> f64 {
 // Overview: totals per section + how the income is split
 // ---------------------------------------------------------------------------
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OverviewView {
+    Budget,
+    Income,
+}
+
 #[component]
 pub fn BudgetOverviewPanel(envelopes: Vec<Envelope>) -> Element {
     let l = use_lang();
+    let mut view = use_signal(|| OverviewView::Budget);
     let totals: Vec<(BudgetKind, Decimal, Decimal)> = KINDS
         .iter()
         .map(|k| {
@@ -440,7 +447,24 @@ pub fn BudgetOverviewPanel(envelopes: Vec<Envelope>) -> Element {
             icon: "pie",
             tone: Tone::Butter,
             class: "budget-overview",
-            div { class: "budget-overview__grid",
+            div { class: "overview-toggle", role: "tablist",
+                button {
+                    class: if view() == OverviewView::Budget { "overview-toggle__tab overview-toggle__tab--active" } else { "overview-toggle__tab" },
+                    role: "tab",
+                    "aria-selected": "{view() == OverviewView::Budget}",
+                    onclick: move |_| view.set(OverviewView::Budget),
+                    {l.t("Budget & outcome", "Budget & utfall")}
+                }
+                button {
+                    class: if view() == OverviewView::Income { "overview-toggle__tab overview-toggle__tab--active" } else { "overview-toggle__tab" },
+                    role: "tab",
+                    "aria-selected": "{view() == OverviewView::Income}",
+                    onclick: move |_| view.set(OverviewView::Income),
+                    {l.t("Income", "Inkomster")}
+                }
+            }
+
+            if view() == OverviewView::Budget {
                 table { class: "overview-table",
                     thead {
                         tr {
@@ -479,7 +503,7 @@ pub fn BudgetOverviewPanel(envelopes: Vec<Envelope>) -> Element {
                         }
                     }
                 }
-
+            } else {
                 div { class: "income-split",
                     p { class: "income-split__title", {l.t("How the income is split", "Så fördelas inkomsten")} }
                     if inc_b <= Decimal::ZERO && inc_a <= Decimal::ZERO {

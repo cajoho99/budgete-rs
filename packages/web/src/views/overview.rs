@@ -1,5 +1,6 @@
-//! The Overview page (home): a decluttered dashboard with the budget in brief,
-//! upcoming payments, spending patterns, checkup shortcut and goals.
+//! The Overview page (home): a decluttered dashboard laid out like a weekly
+//! household briefing — budget status, quick actions, overview/savings,
+//! calendar and repeated spending.
 
 use api::get_budget_overview;
 use api::models::BudgetOverview;
@@ -37,6 +38,8 @@ pub fn Overview() -> Element {
 fn OverviewContent(overview: BudgetOverview) -> Element {
     let l = use_lang();
     let period = super::budget::period_label(l, overview.period_start, overview.period_end);
+    let has_budget = overview.envelopes.iter().any(|e| e.budget.is_some());
+    let insights = overview.insights.clone();
 
     rsx! {
         div { class: "view overview-view",
@@ -60,10 +63,55 @@ fn OverviewContent(overview: BudgetOverview) -> Element {
                 super::budget::OutlayCard { balance: overview.outlay_balance }
             }
 
-            super::budget::BudgetOverviewPanel { envelopes: overview.envelopes.clone() }
-            super::checkup::CheckupNudge {}
-            super::upcoming::UpcomingPaymentsPanel {}
-            super::insights::SpendingInsightsSection { overview: overview.clone() }
+            if has_budget {
+                super::budget::BudgetHero { overview: overview.clone() }
+            }
+
+            div { class: "overview-quick-row",
+                super::checkup::CheckupNudge {}
+                super::upcoming::UpcomingPaymentsPanel {}
+            }
+
+            div { class: "overview-main-grid",
+                super::budget::BudgetOverviewPanel { envelopes: overview.envelopes.clone() }
+                super::insights::WaysToSavePanel { overview: overview.clone() }
+            }
+
+            div { class: "overview-bottom-grid",
+                super::calendar::PurchaseCalendar {
+                    period_start: insights.period_start,
+                    period_end: insights.period_end,
+                    today: overview.today,
+                    days: insights.calendar.clone(),
+                }
+                super::insights::RepeatedSpendsPanel {
+                    repeated: insights.repeated_spends.clone(),
+                    lookback_start: insights.lookback_start,
+                    lookback_periods: insights.lookback_periods,
+                }
+            }
+
+            if !insights.common_spends.is_empty() {
+                details { class: "home-more",
+                    summary { class: "home-more__summary",
+                        span { class: "home-more__title",
+                            Icon { name: "tag" }
+                            {l.t("More: common places", "Mer: vanligaste ställen")}
+                        }
+                        span { class: "home-more__hint",
+                            {l.t(
+                                "Where the most money went this period",
+                                "Där mest pengar gick den här perioden",
+                            )}
+                        }
+                        span { class: "home-more__chevron", Icon { name: "chevron-right" } }
+                    }
+                    div { class: "home-more__body",
+                        super::insights::CommonSpendsPanel { spends: insights.common_spends.clone() }
+                    }
+                }
+            }
+
             div { class: "home-goals-grid",
                 super::goals::GoalsSummary {}
                 super::streaks::StreaksSummary {}

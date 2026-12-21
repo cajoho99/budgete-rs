@@ -6,6 +6,50 @@
   color: var(--text-muted);
 }
 
+.overview-quick-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 16px;
+  align-items: stretch;
+  margin-bottom: 18px;
+
+  > .checkup-nudge,
+  > .upcoming-panel {
+    margin-bottom: 0;
+  }
+}
+
+.overview-main-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 18px;
+
+  > .panel {
+    margin-bottom: 0;
+  }
+}
+
+.overview-bottom-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.85fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 18px;
+
+  > .panel {
+    margin-bottom: 0;
+  }
+}
+
+@media (max-width: 1024px) {
+  .overview-quick-row,
+  .overview-bottom-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .insights-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);

@@ -277,6 +277,39 @@
 
 // ── Overview ─────────────────────────────────────────────────────────────
 
+.overview-toggle {
+  display: inline-flex;
+  gap: 2px;
+  margin-bottom: 14px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-card-alt);
+
+  &__tab {
+    padding: 6px 13px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+
+    &:hover:not(&--active) {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    &--active {
+      background: var(--accent);
+      color: var(--accent-text);
+      box-shadow: 0 2px 5px #43563733;
+    }
+  }
+}
+
 .budget-overview__grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);

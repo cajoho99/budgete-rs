@@ -12,7 +12,6 @@ use rust_decimal::Decimal;
 use ui::budget::monthly_needed;
 use ui::{fmt_kr, use_lang, Icon, Lang, Panel, Tone};
 
-use crate::views::calendar::PurchaseCalendar;
 use crate::Route;
 
 fn percent(part: Decimal, whole: Decimal) -> f64 {
@@ -31,55 +30,6 @@ fn category_label(l: Lang, cat: &CategoryInsight) -> String {
         cat.name.clone()
     } else {
         l.t("Unsorted", "Osorterat").to_string()
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Section wrapper
-// ---------------------------------------------------------------------------
-
-/// The whole spending-patterns part of the home page. Renders nothing on a
-/// fresh household with no purchases in any recent period.
-#[component]
-pub fn SpendingInsightsSection(overview: BudgetOverview) -> Element {
-    let l = use_lang();
-    let insights = overview.insights.clone();
-    if insights.purchase_count == 0 && insights.repeated_spends.is_empty() {
-        return rsx! {};
-    }
-    rsx! {
-        WaysToSavePanel { overview: overview.clone() }
-        details { class: "home-more",
-            summary { class: "home-more__summary",
-                span { class: "home-more__title",
-                    Icon { name: "pie" }
-                    {l.t("More: spending patterns & calendar", "Mer: mönster & kalender")}
-                }
-                span { class: "home-more__hint",
-                    {l.t(
-                        "Common places, repeated spending and purchases by day",
-                        "Vanligaste ställen, återkommande köp och köp per dag",
-                    )}
-                }
-                span { class: "home-more__chevron", Icon { name: "chevron-right" } }
-            }
-            div { class: "home-more__body",
-                div { class: "insights-grid",
-                    CommonSpendsPanel { spends: insights.common_spends.clone() }
-                    RepeatedSpendsPanel {
-                        repeated: insights.repeated_spends.clone(),
-                        lookback_start: insights.lookback_start,
-                        lookback_periods: insights.lookback_periods,
-                    }
-                }
-                PurchaseCalendar {
-                    period_start: insights.period_start,
-                    period_end: insights.period_end,
-                    today: overview.today,
-                    days: insights.calendar.clone(),
-                }
-            }
-        }
     }
 }
 
@@ -122,7 +72,7 @@ struct Tip {
 }
 
 #[component]
-fn WaysToSavePanel(overview: BudgetOverview) -> Element {
+pub fn WaysToSavePanel(overview: BudgetOverview) -> Element {
     let l = use_lang();
     let goals = use_resource(list_goals);
     let recurring = use_resource(get_recurring_charges);
@@ -407,7 +357,7 @@ fn build_tips(
         });
     }
 
-    tips.truncate(5);
+    tips.truncate(4);
     tips
 }
 
@@ -416,7 +366,7 @@ fn build_tips(
 // ---------------------------------------------------------------------------
 
 #[component]
-fn CommonSpendsPanel(spends: Vec<MerchantSpend>) -> Element {
+pub fn CommonSpendsPanel(spends: Vec<MerchantSpend>) -> Element {
     let l = use_lang();
     rsx! {
         Panel {
@@ -473,7 +423,7 @@ fn CommonSpendsPanel(spends: Vec<MerchantSpend>) -> Element {
 // ---------------------------------------------------------------------------
 
 #[component]
-fn RepeatedSpendsPanel(
+pub fn RepeatedSpendsPanel(
     repeated: Vec<RepeatedSpend>,
     lookback_start: NaiveDate,
     lookback_periods: i32,
