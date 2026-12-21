@@ -51,8 +51,8 @@ fn BudgetContent(
         )
     } else {
         l.t(
-            "A simple plan for what you want to spend each budget period.",
-            "En enkel plan för vad ni vill lägga varje budgetperiod.",
+            "A simple plan for what you want to spend each month, adjusted to your budget period.",
+            "En enkel plan för vad ni vill lägga varje månad, anpassad till er budgetperiod.",
         )
     };
 
@@ -695,6 +695,16 @@ fn SheetSection(
                                     }
                                     td { class: "num",
                                         if let Some(b) = e.budget { "{fmt_kr(b)}" } else { span { class: "muted", "–" } }
+                                        if let (Some(b), Some(monthly)) = (e.budget, e.monthly_budget) {
+                                            if (monthly - b).abs() > Decimal::ZERO {
+                                                small { class: "sheet__carried",
+                                                    {l.s(
+                                                        format!("{} / month", fmt_kr(monthly)),
+                                                        format!("{} / mån", fmt_kr(monthly)),
+                                                    )}
+                                                }
+                                            }
+                                        }
                                         if let Some(note) = carried_note {
                                             small {
                                                 class: "sheet__carried",
@@ -831,8 +841,8 @@ fn BudgetIntro(
             h2 { class: "budget-intro__title", {l.t("Hi! Shall we make a budget?", "Hej! Ska vi göra en budget?")} }
             p { class: "budget-intro__lead",
                 {l.t(
-                    "A budget is just a plan for how much you want to spend on food, fun and everything else each budget period. The app keeps track and lets you know if something starts running out.",
-                    "En budget är bara en plan för hur mycket ni vill lägga på mat, nöjen och allt annat varje budgetperiod. Appen håller koll och säger till om något börjar ta slut.",
+                    "A budget is just a plan for how much you want to spend on food, fun and everything else each month. The app keeps track and scales it to your budget period, so you know if something starts running out.",
+                    "En budget är bara en plan för hur mycket ni vill lägga på mat, nöjen och allt annat varje månad. Appen håller koll och anpassar det till er budgetperiod, så ni vet om något börjar ta slut.",
                 )}
             }
 
@@ -870,8 +880,8 @@ fn BudgetIntro(
                                 }
                                 span { class: "budget-intro__amount",
                                     {l.s(
-                                        format!("{} per period", fmt_kr(e.suggested)),
-                                        format!("{} per period", fmt_kr(e.suggested)),
+                                        format!("{} a month", fmt_kr(e.suggested)),
+                                        format!("{} i månaden", fmt_kr(e.suggested)),
                                     )}
                                 }
                             }
@@ -915,7 +925,11 @@ fn BudgetEditor(
     let mut values: Signal<HashMap<Uuid, String>> = use_signal(|| {
         envelopes
             .iter()
-            .filter_map(|e| e.budget.map(|b| (e.category_id, plain_number(b))))
+            .filter_map(|e| {
+                e.monthly_budget
+                    .or(e.budget)
+                    .map(|b| (e.category_id, plain_number(b)))
+            })
             .collect()
     });
     // Section per category; categories with no history start as everyday costs.
@@ -1031,7 +1045,7 @@ fn BudgetEditor(
 
     rsx! {
         Panel {
-            title: l.t("How much per period?", "Hur mycket per period?"),
+            title: l.t("How much per month?", "Hur mycket per månad?"),
             icon: "pencil",
             tone: Tone::Green,
             class: "budget-editor",
@@ -1044,14 +1058,14 @@ fn BudgetEditor(
             },
             p { class: "budget-editor__hint",
                 {l.t(
-                    "Write how much you expect or want for each thing in a normal period, and which part of the budget it belongs to. Leave it empty to skip.",
-                    "Skriv hur mycket ni räknar med eller vill lägga på varje sak en vanlig period, och vilken del av budgeten den hör till. Lämna tomt för att hoppa över.",
+                    "Write how much you expect or want for each thing in a normal month, and which part of the budget it belongs to. It is automatically adjusted to your budget period. Leave it empty to skip.",
+                    "Skriv hur mycket ni räknar med eller vill lägga på varje sak en vanlig månad, och vilken del av budgeten den hör till. Beloppet anpassas automatiskt till er budgetperiod. Lämna tomt för att hoppa över.",
                 )}
             }
             p { class: "budget-editor__hint",
                 {l.t(
-                    "Roll over: what's left (or overspent) at the end of the period carries into the next. If you change the amount later, earlier periods are counted with the new amount.",
-                    "Följer med: det som blir kvar (eller överskrids) i slutet av perioden följer med till nästa. Ändrar ni beloppet senare räknas tidigare perioder med det nya beloppet.",
+                    "Roll over: what's left (or overspent) at the end of the period carries into the next. If you change the monthly amount later, earlier periods are counted with the new amount.",
+                    "Följer med: det som blir kvar (eller överskrids) i slutet av perioden följer med till nästa. Ändrar ni månadsbeloppet senare räknas tidigare perioder med det nya beloppet.",
                 )}
             }
             for kind in KINDS {

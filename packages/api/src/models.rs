@@ -354,8 +354,11 @@ pub struct Envelope {
     pub kind: BudgetKind,
     /// Whether `kind` was chosen by the household (false = inferred).
     pub kind_chosen: bool,
-    /// The standing budget for this category, if one is set.
+    /// The budget for this period, scaled from the stored monthly amount.
     pub budget: Option<Decimal>,
+    /// The stored monthly budget before scaling to this budget period.
+    #[serde(default)]
+    pub monthly_budget: Option<Decimal>,
     /// The actual outcome this period ("utfall"), never negative: money
     /// received for income, net money out (purchases minus refunds) otherwise.
     pub spent: Decimal,

@@ -4,7 +4,7 @@
 //! category's subcategories counts toward its parent's envelope. The period is
 //! the household's configured salary period, or the calendar month.
 
-use crate::models::{BudgetAmount, BudgetKind, BudgetOverview, BudgetPeriodConfig};
+use crate::models::{BudgetAmount, BudgetKind, BudgetOverview, BudgetPeriodConfig, PeriodUnit};
 use chrono::{Datelike, Duration, NaiveDate};
 use dioxus::prelude::*;
 use rust_decimal::Decimal;
@@ -58,13 +58,39 @@ pub fn friendly_round_up(amount: Decimal) -> Decimal {
     (amount / hundred).ceil() * hundred
 }
 
+/// A month used for day-based budget period scaling.
+const DAYS_PER_MONTH: i32 = 30;
+
+/// How many months the configured budget period represents. Budgets are stored
+/// per month and scaled to the current period with this multiplier.
+pub fn budget_period_months(config: Option<&BudgetPeriodConfig>) -> Decimal {
+    match config {
+        None => Decimal::ONE,
+        Some(cfg) => match cfg.unit {
+            PeriodUnit::Month => Decimal::from(cfg.count.max(1)),
+            PeriodUnit::Day => Decimal::from(cfg.count.max(0)) / Decimal::from(DAYS_PER_MONTH),
+        },
+    }
+}
+
+/// Convert a stored monthly budget to the amount for the configured period.
+pub fn period_budget(monthly: Decimal, config: Option<&BudgetPeriodConfig>) -> Decimal {
+    (monthly * budget_period_months(config)).round_dp(2)
+}
+
 /// Turn the total spent over `periods_with_data` earlier periods into a
-/// suggested per-period budget.
-pub fn suggest(total_spent: Decimal, periods_with_data: i32) -> Decimal {
+/// suggested monthly budget, rounded up to the next whole 100.
+pub fn suggest(
+    total_spent: Decimal,
+    periods_with_data: i32,
+    config: Option<&BudgetPeriodConfig>,
+) -> Decimal {
     if periods_with_data <= 0 || total_spent <= Decimal::ZERO {
         return Decimal::ZERO;
     }
-    friendly_round_up(total_spent / Decimal::from(periods_with_data))
+    let per_period = total_spent / Decimal::from(periods_with_data);
+    let monthly = per_period / budget_period_months(config);
+    friendly_round_up(monthly)
 }
 
 /// Longest rollover history counted, in periods (ten years of months).
@@ -349,7 +375,8 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
             let net_hist = spent_hist.get(&id).copied().unwrap_or_default();
             let chosen = stored_kind.as_deref().and_then(BudgetKind::parse);
             let kind = chosen.unwrap_or_else(|| infer_kind(net_now + net_hist));
-            let budget = budgets.get(&id).map(|(amount, _)| *amount);
+            let monthly_budget = budgets.get(&id).map(|(amount, _)| *amount);
+            let budget = monthly_budget.map(|amount| period_budget(amount, config.as_ref()));
             let rollover =
                 kind.is_spending() && budgets.get(&id).is_some_and(|(_, since)| since.is_some());
             let carried = match (rollover, budget, rollover_span.get(&id)) {
@@ -386,8 +413,9 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
                 kind,
                 kind_chosen: chosen.is_some(),
                 budget,
+                monthly_budget,
                 spent: outcome(kind, net_now),
-                suggested: suggest(outcome(kind, net_hist), periods_with_data),
+                suggested: suggest(outcome(kind, net_hist), periods_with_data, config.as_ref()),
                 rollover,
                 carried,
                 subcategories,
@@ -625,8 +653,36 @@ mod tests {
         assert_eq!(friendly_round_up(d("1243.50")), d("1300"));
         assert_eq!(friendly_round_up(d("1200")), d("1200"));
         assert_eq!(friendly_round_up(d("0")), d("0"));
-        assert_eq!(suggest(d("2900"), 2), d("1500"));
-        assert_eq!(suggest(d("2900"), 0), d("0"));
-        assert_eq!(suggest(d("-50"), 3), d("0"));
+        assert_eq!(suggest(d("2900"), 2, None), d("1500"));
+        assert_eq!(suggest(d("2900"), 0, None), d("0"));
+        assert_eq!(suggest(d("-50"), 3, None), d("0"));
+    }
+
+    #[test]
+    fn scales_monthly_budgets_to_the_period() {
+        let month = BudgetPeriodConfig {
+            unit: PeriodUnit::Month,
+            count: 1,
+            anchor: date(2026, 1, 25),
+            respect_red_days: false,
+        };
+        let two_weeks = BudgetPeriodConfig {
+            unit: PeriodUnit::Day,
+            count: 14,
+            anchor: date(2026, 1, 1),
+            respect_red_days: false,
+        };
+        let quarter = BudgetPeriodConfig {
+            unit: PeriodUnit::Month,
+            count: 3,
+            anchor: date(2026, 1, 1),
+            respect_red_days: false,
+        };
+        assert_eq!(period_budget(d("3000"), None), d("3000"));
+        assert_eq!(period_budget(d("3000"), Some(&month)), d("3000"));
+        assert_eq!(period_budget(d("3000"), Some(&quarter)), d("9000"));
+        assert_eq!(period_budget(d("3000"), Some(&two_weeks)), d("1400"));
+        // Suggestions are stored monthly too: 1450 per 2-week period → 3200/month.
+        assert_eq!(suggest(d("2900"), 2, Some(&two_weeks)), d("3200"));
     }
 }
