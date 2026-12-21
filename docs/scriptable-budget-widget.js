@@ -66,19 +66,19 @@ function addCategoryRow(widget, cat) {
   const name = row.addText(cat.name);
   name.font = Font.systemFont(12);
   name.lineLimit = 1;
+  name.minimumScaleFactor = 0.75;
   name.textColor = Color.dynamic(new Color("#1f2a22"), new Color("#e8f0e9"));
-  name.setContentCompressionResistancePriority(1);
 
   row.addSpacer();
 
   const remaining = Number(cat.remaining) || 0;
   const amount = row.addText(fmtKr(remaining));
   amount.font = Font.semiboldMonospacedSystemFont(12);
+  amount.lineLimit = 1;
   amount.textColor =
     remaining < 0
       ? Color.dynamic(new Color("#c0392b"), new Color("#ff8a80"))
       : Color.dynamic(new Color("#2f6f45"), new Color("#8fd6a3"));
-  amount.setContentHuggingPriority(2);
 }
 
 async function createWidget() {
