@@ -29,6 +29,15 @@ fn unit_from_str(s: &str) -> Result<PeriodUnit, ServerFnError> {
 #[server]
 pub async fn get_budget_period() -> Result<Option<BudgetPeriodConfig>, ServerFnError> {
     let household_id = current_household_id().await?;
+    budget_period_for_household(household_id).await
+}
+
+/// Stored budget period for an explicit household. Used by token-authenticated
+/// server routes (such as the iPhone widget) that have no user session.
+#[cfg(feature = "server")]
+pub(crate) async fn budget_period_for_household(
+    household_id: uuid::Uuid,
+) -> Result<Option<BudgetPeriodConfig>, ServerFnError> {
     let db = pool();
 
     let row: Option<BudgetPeriodRow> = sqlx::query_as(

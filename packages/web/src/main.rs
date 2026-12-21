@@ -100,10 +100,15 @@ fn main() {
 
         // Live Apple Pay purchases from the iOS Shortcut (token-authenticated;
         // `/api/*` is public in the auth middleware).
-        let router = router.route(
-            "/api/wallet/transactions",
-            post(api::wallet::wallet_transaction_handler),
-        );
+        let router = router
+            .route(
+                "/api/wallet/transactions",
+                post(api::wallet::wallet_transaction_handler),
+            )
+            .route(
+                "/api/widget/summary",
+                get(api::wallet::widget_summary_handler),
+            );
 
         let router = router.layer(middleware::from_fn(require_auth));
 

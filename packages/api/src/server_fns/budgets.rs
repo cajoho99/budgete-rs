@@ -320,9 +320,20 @@ async fn spending_by_leaf_category(
 #[server]
 pub async fn get_budget_overview(period_offset: i32) -> Result<BudgetOverview, ServerFnError> {
     let household_id = current_household_id().await?;
+    build_budget_overview(household_id, period_offset).await
+}
+
+/// Shared server-side implementation, also used by the read-only iPhone widget
+/// endpoint (which authenticates with a personal API token instead of a session).
+#[cfg(feature = "server")]
+pub(crate) async fn build_budget_overview(
+    household_id: Uuid,
+    period_offset: i32,
+) -> Result<BudgetOverview, ServerFnError> {
     let db = pool();
     let today = chrono::Local::now().date_naive();
-    let config = crate::server_fns::budget_period::get_budget_period().await?;
+    let config =
+        crate::server_fns::budget_period::budget_period_for_household(household_id).await?;
     let (start, end) = budget_period(config.as_ref(), today, period_offset);
 
     // Spending now, and over the earlier periods used for suggestions.

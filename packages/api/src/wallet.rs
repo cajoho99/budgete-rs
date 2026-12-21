@@ -11,9 +11,12 @@
 //!    preliminary entry (same amount, date within a few days). A match is
 //!    confirmed in place, keeping its category, instead of being inserted twice.
 
+use crate::models::{BudgetKind, BudgetOverview};
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
+use serde::Serialize;
 use std::str::FromStr;
+use uuid::Uuid;
 
 /// `transactions.source` of a live purchase not yet confirmed by the bank.
 pub const WALLET_SOURCE: &str = "wallet";
@@ -87,6 +90,115 @@ pub fn dates_match(wallet_date: NaiveDate, bank_date: NaiveDate) -> bool {
 #[cfg(feature = "server")]
 pub use server::*;
 
+/// One category line in the read-only iPhone widget summary.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WidgetCategory {
+    pub id: Uuid,
+    pub name: String,
+    pub color: String,
+    /// Parent category name when this is a subcategory.
+    pub parent: Option<String>,
+    /// Available budget for this period (`None` = no budget set).
+    pub budget: Option<Decimal>,
+    pub spent: Decimal,
+    pub remaining: Decimal,
+}
+
+/// Everything the read-only iPhone widget needs, in one small JSON payload.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WidgetSummary {
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub today: NaiveDate,
+    pub days_left: i64,
+    /// Budget left on variable costs (same as the overview hero).
+    pub total_budget: Decimal,
+    pub total_spent: Decimal,
+    pub total_remaining: Decimal,
+    /// The categories picked in "Left to spend by category" on the overview.
+    pub categories: Vec<WidgetCategory>,
+    pub unsorted_count: i64,
+    pub unsorted_spent: Decimal,
+}
+
+fn default_overview_category_ids(overview: &BudgetOverview) -> Vec<Uuid> {
+    overview
+        .envelopes
+        .iter()
+        .filter(|e| {
+            e.kind == BudgetKind::Variable && (e.budget.is_some() || e.spent > Decimal::ZERO)
+        })
+        .map(|e| e.category_id)
+        .collect()
+}
+
+/// Build the widget payload from the same `BudgetOverview` the web overview
+/// uses, so the widget always agrees with what is shown in the app.
+pub fn build_widget_summary(overview: &BudgetOverview) -> WidgetSummary {
+    let budgeted: Vec<_> = overview
+        .envelopes
+        .iter()
+        .filter(|e| e.budget.is_some() && e.kind == BudgetKind::Variable)
+        .collect();
+    let total_budget: Decimal = budgeted.iter().map(|e| e.available()).sum();
+    let total_spent: Decimal = budgeted.iter().map(|e| e.spent).sum();
+
+    let selected_ids = overview
+        .overview_category_ids
+        .clone()
+        .unwrap_or_else(|| default_overview_category_ids(overview));
+
+    let mut categories = Vec::new();
+    for id in selected_ids {
+        if let Some(e) = overview.envelopes.iter().find(|e| e.category_id == id) {
+            let budget = e.budget.map(|_| e.available());
+            categories.push(WidgetCategory {
+                id: e.category_id,
+                name: e.name.clone(),
+                color: e.color.clone(),
+                parent: None,
+                budget,
+                spent: e.spent,
+                remaining: budget.unwrap_or_default() - e.spent,
+            });
+        } else if let Some((parent, sub)) = overview.envelopes.iter().find_map(|e| {
+            e.subcategories
+                .iter()
+                .find(|s| s.category_id == id)
+                .map(|s| (e, s))
+        }) {
+            categories.push(WidgetCategory {
+                id: sub.category_id,
+                name: sub.name.clone(),
+                color: sub.color.clone(),
+                parent: Some(parent.name.clone()),
+                budget: sub.budget,
+                spent: sub.spent,
+                remaining: sub.budget.unwrap_or_default() - sub.spent,
+            });
+        }
+    }
+
+    let days_left = if overview.today > overview.period_end {
+        0
+    } else {
+        (overview.period_end - overview.today).num_days() + 1
+    };
+
+    WidgetSummary {
+        period_start: overview.period_start,
+        period_end: overview.period_end,
+        today: overview.today,
+        days_left,
+        total_budget,
+        total_spent,
+        total_remaining: total_budget - total_spent,
+        categories,
+        unsorted_count: overview.unsorted_count,
+        unsorted_spent: overview.unsorted_spent,
+    }
+}
+
 /// Candidate for bank confirmation, scoped by household, currency and known payer.
 pub const BANK_CONFIRMATION_CANDIDATE_SQL: &str = "SELECT id FROM transactions \
              WHERE household_id = $1 AND source = $2 AND split_of IS NULL \
@@ -151,7 +263,7 @@ mod server {
 
     /// The household of the user owning `token` and the address the key was
     /// created from, marking the token as used.
-    async fn household_for_token(
+    pub(crate) async fn household_for_token(
         token: &str,
     ) -> Result<Option<(Uuid, Option<String>, Uuid)>, sqlx::Error> {
         sqlx::query_as(
@@ -171,38 +283,76 @@ mod server {
         format!("{}{path}", base.trim_end_matches('/'))
     }
 
+    /// Extract the personal API token from `Authorization: Bearer …` (or a bare
+    /// value, for convenience when testing with curl).
+    fn auth_token(headers: &HeaderMap) -> &str {
+        headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer ").or(Some(v)))
+            .map(str::trim)
+            .unwrap_or_default()
+    }
+
+    async fn authenticate(
+        headers: &HeaderMap,
+    ) -> Result<(Uuid, Option<String>, Uuid), Box<Response>> {
+        let token = auth_token(headers);
+        if !token.starts_with(TOKEN_PREFIX) {
+            return Err(Box::new(reply(
+                StatusCode::UNAUTHORIZED,
+                false,
+                "Budget: missing or invalid token",
+            )));
+        }
+        match household_for_token(token).await {
+            Ok(Some(found)) => Ok(found),
+            Ok(None) => Err(Box::new(reply(
+                StatusCode::UNAUTHORIZED,
+                false,
+                "Budget: unknown token",
+            ))),
+            Err(e) => {
+                tracing::error!("wallet token lookup failed: {e}");
+                Err(Box::new(reply(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    false,
+                    "Budget: server error",
+                )))
+            }
+        }
+    }
+
+    /// `GET /api/widget/summary`: read-only budget snapshot for an iPhone
+    /// widget, authenticated with the same personal token as the Apple Pay
+    /// Shortcut.
+    pub async fn widget_summary_handler(headers: HeaderMap) -> Response {
+        let (household_id, _base_url, _payer) = match authenticate(&headers).await {
+            Ok(found) => found,
+            Err(response) => return *response,
+        };
+        match crate::server_fns::budgets::build_budget_overview(household_id, 0).await {
+            Ok(overview) => Json(build_widget_summary(&overview)).into_response(),
+            Err(e) => {
+                tracing::error!("widget summary failed: {e}");
+                reply(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    false,
+                    "Budget: could not load summary",
+                )
+            }
+        }
+    }
+
     /// `POST /api/wallet/transactions`: store one live Apple Pay purchase.
     /// The JSON reply's `message` is meant to be shown as a notification.
     pub async fn wallet_transaction_handler(
         headers: HeaderMap,
         body: Option<Json<WalletPayload>>,
     ) -> Response {
-        let token = headers
-            .get(header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer ").or(Some(v)))
-            .map(str::trim)
-            .unwrap_or_default();
-        if !token.starts_with(TOKEN_PREFIX) {
-            return reply(
-                StatusCode::UNAUTHORIZED,
-                false,
-                "Budget: missing or invalid token",
-            );
-        }
-        let (household_id, base_url, payer) = match household_for_token(token).await {
-            Ok(Some(found)) => found,
-            Ok(None) => {
-                return reply(StatusCode::UNAUTHORIZED, false, "Budget: unknown token");
-            }
-            Err(e) => {
-                tracing::error!("wallet token lookup failed: {e}");
-                return reply(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    false,
-                    "Budget: server error",
-                );
-            }
+        let (household_id, base_url, payer) = match authenticate(&headers).await {
+            Ok(found) => found,
+            Err(response) => return *response,
         };
 
         let Json(payload) = body.unwrap_or_default();
@@ -416,5 +566,84 @@ mod tests {
         assert!(!dates_match(day(10), day(21)));
         assert!(dates_match(day(10), day(9)));
         assert!(!dates_match(day(10), day(8)));
+    }
+
+    fn envelope(
+        id: Uuid,
+        name: &str,
+        kind: BudgetKind,
+        budget: Option<&str>,
+        spent: &str,
+    ) -> crate::models::Envelope {
+        crate::models::Envelope {
+            category_id: id,
+            name: name.to_string(),
+            color: "#8ba56b".to_string(),
+            kind,
+            kind_chosen: true,
+            budget: budget.map(d),
+            monthly_budget: budget.map(d),
+            own_monthly_budget: budget.map(d),
+            spent: d(spent),
+            suggested: Decimal::ZERO,
+            rollover: false,
+            carried: Decimal::ZERO,
+            subcategories: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn widget_summary_matches_overview_selection() {
+        let start = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        let end = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap();
+        let food_id = Uuid::new_v4();
+        let rent_id = Uuid::new_v4();
+        let sub_id = Uuid::new_v4();
+        let mut food = envelope(food_id, "Mat", BudgetKind::Variable, Some("6000"), "3000");
+        food.subcategories.push(crate::models::SubcategoryEnvelope {
+            category_id: sub_id,
+            name: "Lunch".to_string(),
+            color: "#8ba56b".to_string(),
+            spent: d("500"),
+            budget: Some(d("1000")),
+            monthly_budget: Some(d("1000")),
+            suggested: Decimal::ZERO,
+        });
+        let overview = BudgetOverview {
+            period_start: start,
+            period_end: end,
+            today,
+            envelopes: vec![
+                food,
+                envelope(rent_id, "Hyra", BudgetKind::Fixed, Some("9000"), "9000"),
+            ],
+            income: d("25000"),
+            unsorted_count: 1,
+            unsorted_spent: d("100"),
+            outlay_balance: Decimal::ZERO,
+            insights: crate::models::SpendingInsights {
+                period_start: start,
+                period_end: end,
+                total_spent: Decimal::ZERO,
+                purchase_count: 0,
+                categories: Vec::new(),
+                common_spends: Vec::new(),
+                repeated_spends: Vec::new(),
+                calendar: Vec::new(),
+                lookback_start: start,
+                lookback_periods: 1,
+            },
+            overview_category_ids: Some(vec![sub_id]),
+        };
+
+        let summary = build_widget_summary(&overview);
+        assert_eq!(summary.days_left, 10);
+        assert_eq!(summary.total_budget, d("6000"));
+        assert_eq!(summary.total_remaining, d("3000"));
+        assert_eq!(summary.categories.len(), 1);
+        assert_eq!(summary.categories[0].name, "Lunch");
+        assert_eq!(summary.categories[0].parent.as_deref(), Some("Mat"));
+        assert_eq!(summary.categories[0].remaining, d("500"));
     }
 }
