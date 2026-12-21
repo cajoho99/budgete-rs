@@ -429,13 +429,6 @@
     padding: 12px 16px 10px;
     background: var(--kind-tint);
     color: var(--kind-ink);
-    cursor: pointer;
-    list-style: none;
-    user-select: none;
-
-    &::-webkit-details-marker {
-      display: none;
-    }
 
     h3 {
       display: flex;
@@ -457,21 +450,6 @@
     align-items: center;
     gap: 8px;
     min-width: 0;
-  }
-
-  &__chevron {
-    display: inline-flex;
-    flex: none;
-    transition: transform 0.15s ease;
-
-    .icon {
-      width: 16px;
-      height: 16px;
-    }
-  }
-
-  &[open] &__chevron {
-    transform: rotate(90deg);
   }
 
   &__title-text {
@@ -496,6 +474,25 @@
 
   &__row--open {
     background: var(--bg-card-alt);
+  }
+
+  &__row--sub {
+    background: color-mix(in srgb, var(--bg-card-alt) 60%, transparent);
+
+    td.sheet__name {
+      padding-left: 38px;
+    }
+
+    .sheet__name-text {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .envelope__dot {
+      width: 9px;
+      height: 9px;
+    }
   }
 
   &__cat-chevron {

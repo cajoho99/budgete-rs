@@ -624,10 +624,9 @@ fn SheetSection(
     let mut expanded: Signal<HashSet<Uuid>> = use_signal(HashSet::new);
 
     rsx! {
-        details { class: "sheet {kind_class(kind)}",
-            summary { class: "sheet__head",
+        section { class: "sheet {kind_class(kind)}",
+            header { class: "sheet__head",
                 span { class: "sheet__title-wrap",
-                    span { class: "sheet__chevron", Icon { name: "chevron-right" } }
                     span { class: "sheet__title-text",
                         h3 { span { class: "kind-swatch" } "{kind_label(l, kind)}" }
                         p { "{kind_hint(l, kind)}" }
@@ -719,6 +718,46 @@ fn SheetSection(
                                                 category_id: eid,
                                                 period_start,
                                                 period_end,
+                                            }
+                                        }
+                                    }
+                                }
+                                for sub in e.subcategories.iter() {
+                                    {
+                                        let sid = sub.category_id;
+                                        let sub_open = expanded().contains(&sid);
+                                        rsx! {
+                                            tr {
+                                                key: "sub-{sid}",
+                                                class: if sub_open { "sheet__row sheet__row--sub sheet__row--clickable sheet__row--open" } else { "sheet__row sheet__row--sub sheet__row--clickable" },
+                                                "aria-expanded": "{sub_open}",
+                                                onclick: move |_| {
+                                                    let mut exp = expanded.write();
+                                                    if exp.contains(&sid) {
+                                                        exp.remove(&sid);
+                                                    } else {
+                                                        exp.insert(sid);
+                                                    }
+                                                },
+                                                td { class: "sheet__name sheet__name--sub",
+                                                    span { class: "sheet__cat-chevron", Icon { name: "chevron-right" } }
+                                                    span { class: "envelope__dot", style: "background: {sub.color};" }
+                                                    span { class: "sheet__name-text", "{sub.name}" }
+                                                }
+                                                td { class: "num muted", "–" }
+                                                td { class: if sub.spent == Decimal::ZERO { "num muted" } else { "num" }, "{fmt_kr(sub.spent)}" }
+                                                td { class: "num muted", "–" }
+                                            }
+                                            if sub_open {
+                                                tr { key: "detail-sub-{sid}", class: "sheet__detail-row",
+                                                    td { colspan: "4",
+                                                        super::category_details::CategoryPurchasesDetail {
+                                                            category_id: sid,
+                                                            period_start,
+                                                            period_end,
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }

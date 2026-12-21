@@ -14,7 +14,7 @@ use {
     crate::auth::session::current_household_id,
     crate::db::pool,
     crate::insights::{build_insights, SpendItem},
-    crate::models::Envelope,
+    crate::models::{Envelope, SubcategoryEnvelope},
     std::collections::HashMap,
     uuid::Uuid,
 };
@@ -122,6 +122,9 @@ fn db_err(e: sqlx::Error) -> ServerFnError {
 }
 
 #[cfg(feature = "server")]
+type CategoryTreeRow = (Uuid, String, String, Option<Uuid>, Option<String>);
+
+#[cfg(feature = "server")]
 #[derive(sqlx::FromRow)]
 struct InsightRow {
     date: NaiveDate,
@@ -221,6 +224,40 @@ async fn spending_by_top_category(
     Ok(rows.into_iter().collect())
 }
 
+/// Net spending per exact (leaf) category in a date range. Used to break
+/// top-level budget rows down into subcategories.
+#[cfg(feature = "server")]
+async fn spending_by_leaf_category(
+    household_id: Uuid,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> Result<HashMap<Uuid, Decimal>, ServerFnError> {
+    let rows: Vec<(Uuid, Decimal)> = sqlx::query_as(
+        r#"
+        SELECT c.id, -SUM(t.amount) AS net
+        FROM transactions t
+        JOIN categories c ON c.id = t.category_id
+        LEFT JOIN categories p ON p.id = c.parent_id
+        WHERE t.household_id = $1
+          AND t.date BETWEEN $2 AND $3
+          AND t.is_pending = false
+          AND c.ignored = false
+          AND COALESCE(p.ignored, false) = false
+          AND NOT EXISTS (SELECT 1 FROM transaction_links l WHERE l.incoming_id = t.id)
+          AND NOT EXISTS (SELECT 1 FROM transaction_links l WHERE l.outgoing_id = t.id
+                          AND (NOT l.is_transfer OR COALESCE(p.budget_kind, c.budget_kind, '') <> 'savings'))
+        GROUP BY c.id
+        "#,
+    )
+    .bind(household_id)
+    .bind(start)
+    .bind(end)
+    .fetch_all(pool())
+    .await
+    .map_err(db_err)?;
+    Ok(rows.into_iter().collect())
+}
+
 /// The Budget page's data: one envelope per top-level spending category for
 /// the current period, plus income and unsorted purchases.
 #[server]
@@ -252,14 +289,28 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
         })
         .count() as i32;
 
-    let categories: Vec<(Uuid, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, name, color, budget_kind FROM categories \
-         WHERE household_id = $1 AND parent_id IS NULL AND ignored = false ORDER BY name",
+    let all_categories: Vec<CategoryTreeRow> = sqlx::query_as(
+        "SELECT id, name, color, parent_id, budget_kind FROM categories \
+         WHERE household_id = $1 AND ignored = false ORDER BY name",
     )
     .bind(household_id)
     .fetch_all(db)
     .await
     .map_err(db_err)?;
+    let mut top_categories: Vec<(Uuid, String, String, Option<String>)> = Vec::new();
+    let mut subs_by_parent: HashMap<Uuid, Vec<(Uuid, String, String)>> = HashMap::new();
+    for (id, name, color, parent_id, budget_kind) in all_categories {
+        match parent_id {
+            Some(parent_id) => {
+                subs_by_parent
+                    .entry(parent_id)
+                    .or_default()
+                    .push((id, name, color));
+            }
+            None => top_categories.push((id, name, color, budget_kind)),
+        }
+    }
+    let leaf_now = spending_by_leaf_category(household_id, start, end).await?;
 
     // category → (amount, rollover since)
     let budgets: HashMap<Uuid, (Decimal, Option<NaiveDate>)> =
@@ -291,7 +342,7 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
         rollover_span.insert(*id, span);
     }
 
-    let mut envelopes: Vec<Envelope> = categories
+    let mut envelopes: Vec<Envelope> = top_categories
         .into_iter()
         .map(|(id, name, color, stored_kind)| {
             let net_now = spent_now.get(&id).copied().unwrap_or_default();
@@ -312,6 +363,22 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
                 }
                 _ => Decimal::ZERO,
             };
+            let mut subcategories: Vec<SubcategoryEnvelope> = subs_by_parent
+                .remove(&id)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(sub_id, sub_name, sub_color)| {
+                    let net = leaf_now.get(&sub_id).copied().unwrap_or_default();
+                    SubcategoryEnvelope {
+                        category_id: sub_id,
+                        name: sub_name,
+                        color: sub_color,
+                        spent: outcome(kind, net),
+                    }
+                })
+                .collect();
+            subcategories.retain(|sub| sub.spent > Decimal::ZERO);
+            subcategories.sort_by(|a, b| b.spent.cmp(&a.spent).then_with(|| a.name.cmp(&b.name)));
             Envelope {
                 category_id: id,
                 name,
@@ -323,6 +390,7 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
                 suggested: suggest(outcome(kind, net_hist), periods_with_data),
                 rollover,
                 carried,
+                subcategories,
             }
         })
         .filter(|e| e.budget.is_some() || e.spent > Decimal::ZERO || e.suggested > Decimal::ZERO)

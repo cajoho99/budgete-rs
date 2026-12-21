@@ -368,6 +368,9 @@ pub struct Envelope {
     /// negative = overspent. Zero unless `rollover` is on.
     #[serde(default)]
     pub carried: Decimal,
+    /// Subcategories of this top-level category with their actual outcome.
+    #[serde(default)]
+    pub subcategories: Vec<SubcategoryEnvelope>,
 }
 
 impl Envelope {
@@ -375,6 +378,16 @@ impl Envelope {
     pub fn available(&self) -> Decimal {
         self.budget.unwrap_or_default() + self.carried
     }
+}
+
+/// One subcategory's line nested under its top-level budget category.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SubcategoryEnvelope {
+    pub category_id: Uuid,
+    pub name: String,
+    pub color: String,
+    /// The actual outcome this period, same convention as [`Envelope::spent`].
+    pub spent: Decimal,
 }
 
 /// Everything the Budget page needs for the current period.
