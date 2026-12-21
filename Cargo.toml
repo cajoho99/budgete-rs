@@ -17,10 +17,14 @@ rust_decimal = { version = "1", features = ["serde"] }
 ui = { path = "packages/ui" }
 api = { path = "packages/api" }
 
-# Profiles used by Dioxus CLI for release builds. Defining them explicitly
-# lets cargo-chef cook dependencies into the same target directories DX uses.
+# Profiles used by Dioxus CLI for release builds. Mirror DX's ad-hoc profile
+# settings (including opt-level "s" for wasm and strip=false) so cargo-chef
+# cooks dependencies with the exact same fingerprints DX uses.
 [profile.server-release]
 inherits = "release"
+strip = false
 
 [profile.wasm-release]
 inherits = "release"
+opt-level = "s"
+strip = false
