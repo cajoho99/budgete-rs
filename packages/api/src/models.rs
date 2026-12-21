@@ -499,6 +499,27 @@ pub struct DayPurchase {
     pub category_color: Option<String>,
 }
 
+/// Purchases in one category grouped by repeated description, largest group
+/// first (used by the expandable budget sheet).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CategoryPurchaseGroup {
+    pub name: String,
+    pub total: Decimal,
+    pub purchases: i64,
+    pub average: Decimal,
+    /// Individual purchases in this group, largest first.
+    pub items: Vec<CategoryPurchaseItem>,
+}
+
+/// One purchase inside a [`CategoryPurchaseGroup`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CategoryPurchaseItem {
+    pub date: NaiveDate,
+    pub description: String,
+    /// Positive expense amount.
+    pub amount: Decimal,
+}
+
 // ---------------------------------------------------------------------------
 // No-spend streak goals
 // ---------------------------------------------------------------------------

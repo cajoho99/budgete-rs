@@ -10,8 +10,8 @@ use rust_decimal::Decimal;
 use uuid::Uuid;
 
 use crate::models::{
-    CategoryInsight, DayPurchase, DaySpending, MerchantSpend, RepeatedSpend, SpendingInsights,
-    SubcategoryInsight,
+    CategoryInsight, CategoryPurchaseGroup, CategoryPurchaseItem, DayPurchase, DaySpending,
+    MerchantSpend, RepeatedSpend, SpendingInsights, SubcategoryInsight,
 };
 use crate::recurring::normalize_description;
 
@@ -36,6 +36,31 @@ pub struct SpendItem {
     pub parent_id: Option<Uuid>,
     pub parent_name: Option<String>,
     pub parent_color: Option<String>,
+    /// `budget_kind` stored on the category (fixed/variable/savings/income).
+    pub category_budget_kind: Option<String>,
+    /// `budget_kind` stored on the parent category, when this is a subcategory.
+    pub parent_budget_kind: Option<String>,
+}
+
+/// The budget section an item belongs to, preferring the parent when it is a
+/// subcategory.
+fn budget_kind(item: &SpendItem) -> Option<&str> {
+    if item.parent_id.is_some() {
+        item.parent_budget_kind
+            .as_deref()
+            .or(item.category_budget_kind.as_deref())
+    } else {
+        item.category_budget_kind.as_deref()
+    }
+}
+
+/// One simple purchase input for the category drill-down.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PurchaseItem {
+    pub date: NaiveDate,
+    pub description: String,
+    /// Positive expense amount.
+    pub amount: Decimal,
 }
 
 /// A place/description we are aggregating together.
@@ -204,7 +229,13 @@ fn group_merchants(items: &[SpendItem]) -> HashMap<String, MerchantAcc> {
 }
 
 fn build_common_spends(period_items: &[SpendItem]) -> Vec<MerchantSpend> {
-    let mut spends: Vec<MerchantSpend> = group_merchants(period_items)
+    // Fixed costs (rent, insurance, …) are not "places" we choose to visit.
+    let variable_items: Vec<SpendItem> = period_items
+        .iter()
+        .filter(|item| budget_kind(item) != Some("fixed"))
+        .cloned()
+        .collect();
+    let mut spends: Vec<MerchantSpend> = group_merchants(&variable_items)
         .into_values()
         .map(|m| {
             let average = m.average();
@@ -235,7 +266,13 @@ fn build_repeated_spends(
     lookback_periods: i32,
 ) -> Vec<RepeatedSpend> {
     let periods = Decimal::from(lookback_periods.max(1));
-    let mut repeated: Vec<RepeatedSpend> = group_merchants(lookback_items)
+    // Savings transfers are not purchases we keep repeating.
+    let purchase_items: Vec<SpendItem> = lookback_items
+        .iter()
+        .filter(|item| budget_kind(item) != Some("savings"))
+        .cloned()
+        .collect();
+    let mut repeated: Vec<RepeatedSpend> = group_merchants(&purchase_items)
         .into_values()
         .filter(|m| m.purchases >= 2)
         .map(|m| {
@@ -302,6 +339,66 @@ fn build_calendar(period_items: &[SpendItem]) -> Vec<DaySpending> {
         });
     }
     calendar
+}
+
+/// Group a category's purchases by repeated description, sorted largest total
+/// first; purchases inside each group are sorted by size (largest amount first).
+pub fn group_purchases(items: &[PurchaseItem]) -> Vec<CategoryPurchaseGroup> {
+    struct Acc {
+        name: String,
+        total: Decimal,
+        purchases: i64,
+        items: Vec<CategoryPurchaseItem>,
+    }
+
+    let mut map: HashMap<String, Acc> = HashMap::new();
+    for item in items {
+        let key = normalize_description(&item.description);
+        let entry = map.entry(key).or_insert_with(|| Acc {
+            name: item.description.trim().to_string(),
+            total: Decimal::ZERO,
+            purchases: 0,
+            items: Vec::new(),
+        });
+        entry.total += item.amount;
+        entry.purchases += 1;
+        entry.items.push(CategoryPurchaseItem {
+            date: item.date,
+            description: item.description.trim().to_string(),
+            amount: item.amount,
+        });
+    }
+
+    let mut groups: Vec<CategoryPurchaseGroup> = map
+        .into_values()
+        .map(|mut acc| {
+            acc.items.sort_by(|a, b| {
+                b.amount
+                    .cmp(&a.amount)
+                    .then_with(|| b.date.cmp(&a.date))
+                    .then_with(|| a.description.cmp(&b.description))
+            });
+            let average = if acc.purchases > 0 {
+                (acc.total / Decimal::from(acc.purchases)).round_dp(2)
+            } else {
+                Decimal::ZERO
+            };
+            CategoryPurchaseGroup {
+                name: acc.name,
+                total: acc.total,
+                purchases: acc.purchases,
+                average,
+                items: acc.items,
+            }
+        })
+        .collect();
+    groups.sort_by(|a, b| {
+        b.total
+            .cmp(&a.total)
+            .then_with(|| b.purchases.cmp(&a.purchases))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    groups
 }
 
 /// Build the home-page patterns from all expenses in the lookback window.
@@ -379,6 +476,8 @@ mod tests {
             parent_id: parent.map(|(id, _, _)| Uuid::from_u128(id)),
             parent_name: parent.map(|(_, name, _)| name.to_string()),
             parent_color: parent.map(|(_, _, color)| color.to_string()),
+            category_budget_kind: None,
+            parent_budget_kind: None,
         }
     }
 
@@ -495,6 +594,74 @@ mod tests {
         assert_eq!(maxi.per_period, d("150"));
         let once = out.repeated_spends.iter().find(|r| r.name == "Only once");
         assert!(once.is_none());
+    }
+
+    #[test]
+    fn common_spends_exclude_fixed_and_repeated_exclude_savings() {
+        let mut rent = item(
+            date(2026, 6, 1),
+            "Rent",
+            "9000",
+            Some((20, "Home", "#111111")),
+            None,
+        );
+        rent.category_budget_kind = Some("fixed".to_string());
+        let mut savings = item(
+            date(2026, 5, 10),
+            "Savings transfer",
+            "2000",
+            Some((21, "Savings", "#222222")),
+            None,
+        );
+        savings.category_budget_kind = Some("savings".to_string());
+        let mut savings_june = savings.clone();
+        savings_june.date = date(2026, 6, 10);
+        let coffee = item(date(2026, 6, 2), "Cafe", "50", None, None);
+        let items = vec![rent, savings, savings_june, coffee.clone(), coffee];
+        let out = build_insights(
+            &items,
+            date(2026, 6, 1),
+            date(2026, 6, 30),
+            date(2026, 5, 1),
+            date(2026, 5, 31),
+            date(2026, 5, 1),
+            2,
+        );
+        assert!(out.common_spends.iter().all(|m| m.name != "Rent"));
+        assert!(out.common_spends.iter().any(|m| m.name == "Cafe"));
+        assert!(out
+            .repeated_spends
+            .iter()
+            .all(|r| r.name != "Savings transfer"));
+        assert!(out.repeated_spends.iter().any(|r| r.name == "Cafe"));
+    }
+
+    #[test]
+    fn groups_purchases_by_description_sorted_by_size() {
+        let items = vec![
+            PurchaseItem {
+                date: date(2026, 6, 1),
+                description: "ICA 123".to_string(),
+                amount: d("200"),
+            },
+            PurchaseItem {
+                date: date(2026, 6, 2),
+                description: "ICA 456".to_string(),
+                amount: d("400"),
+            },
+            PurchaseItem {
+                date: date(2026, 6, 3),
+                description: "Coffee".to_string(),
+                amount: d("100"),
+            },
+        ];
+        let groups = group_purchases(&items);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].purchases, 2);
+        assert_eq!(groups[0].total, d("600"));
+        // Within the repeated group, the largest purchase comes first.
+        assert_eq!(groups[0].items[0].amount, d("400"));
+        assert_eq!(groups[1].name, "Coffee");
     }
 
     #[test]

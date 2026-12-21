@@ -1,0 +1,117 @@
+// ── Expanded category purchases in the budget sheet ───────────────────────
+
+.cat-detail__state {
+  margin: 0;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.purchase-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.purchase-group {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-card);
+  overflow: hidden;
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 120px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  &__meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  &__total {
+    flex: none;
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--expense);
+    white-space: nowrap;
+  }
+
+  &__items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+.purchase-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &__date {
+    flex: none;
+    width: 82px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+  }
+
+  &__amount {
+    flex: none;
+    font-size: 12px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 640px) {
+  .sheet__detail-row td {
+    padding: 10px 8px 12px;
+  }
+
+  .purchase-item {
+    flex-wrap: wrap;
+    gap: 2px 8px;
+
+    &__date {
+      width: auto;
+    }
+
+    &__name {
+      flex-basis: calc(100% - 70px);
+    }
+  }
+}

@@ -2,7 +2,7 @@
 //! plain words, with one envelope per category and a moon mascot whose mood
 //! follows the budget.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 
 use api::models::{BudgetAmount, BudgetKind, BudgetOverview, Category, Envelope};
@@ -98,7 +98,12 @@ fn BudgetContent(
                 super::upcoming::UpcomingPaymentsPanel {}
                 super::insights::SpendingInsightsSection { overview: overview.clone() }
                 if has_budget {
-                    BudgetSheet { envelopes: overview.envelopes.clone(), on_edit: move |_| editing.set(true) }
+                    BudgetSheet {
+                        envelopes: overview.envelopes.clone(),
+                        period_start: overview.period_start,
+                        period_end: overview.period_end,
+                        on_edit: move |_| editing.set(true),
+                    }
                     super::goals::GoalsSummary {}
                 }
                 super::streaks::StreaksSummary {}
@@ -580,7 +585,12 @@ fn SplitBar(#[props(into)] label: String, parts: Vec<SplitPart>) -> Element {
 // ---------------------------------------------------------------------------
 
 #[component]
-fn BudgetSheet(envelopes: Vec<Envelope>, on_edit: EventHandler<()>) -> Element {
+fn BudgetSheet(
+    envelopes: Vec<Envelope>,
+    period_start: NaiveDate,
+    period_end: NaiveDate,
+    on_edit: EventHandler<()>,
+) -> Element {
     let l = use_lang();
     rsx! {
         h2 { class: "budget-section-title", {l.t("The budget in detail", "Budgeten i detalj")} }
@@ -590,6 +600,8 @@ fn BudgetSheet(envelopes: Vec<Envelope>, on_edit: EventHandler<()>) -> Element {
                     key: "{kind.as_str()}",
                     kind,
                     rows: envelopes.iter().filter(|e| e.kind == kind).cloned().collect::<Vec<_>>(),
+                    period_start,
+                    period_end,
                     on_edit,
                 }
             }
@@ -598,17 +610,30 @@ fn BudgetSheet(envelopes: Vec<Envelope>, on_edit: EventHandler<()>) -> Element {
 }
 
 #[component]
-fn SheetSection(kind: BudgetKind, rows: Vec<Envelope>, on_edit: EventHandler<()>) -> Element {
+fn SheetSection(
+    kind: BudgetKind,
+    rows: Vec<Envelope>,
+    period_start: NaiveDate,
+    period_end: NaiveDate,
+    on_edit: EventHandler<()>,
+) -> Element {
     let l = use_lang();
     let (total_b, total_a) = section_totals(&rows, kind);
     let total_carried: Decimal = rows.iter().map(|e| e.carried).sum();
     let total_diff = difference(kind, total_b + total_carried, total_a);
+    let mut expanded: Signal<HashSet<Uuid>> = use_signal(HashSet::new);
 
     rsx! {
-        section { class: "sheet {kind_class(kind)}",
-            header { class: "sheet__head",
-                h3 { span { class: "kind-swatch" } "{kind_label(l, kind)}" }
-                p { "{kind_hint(l, kind)}" }
+        details { class: "sheet {kind_class(kind)}",
+            summary { class: "sheet__head",
+                span { class: "sheet__title-wrap",
+                    span { class: "sheet__chevron", Icon { name: "chevron-right" } }
+                    span { class: "sheet__title-text",
+                        h3 { span { class: "kind-swatch" } "{kind_label(l, kind)}" }
+                        p { "{kind_hint(l, kind)}" }
+                    }
+                }
+                span { class: "sheet__head-total", "{fmt_kr(total_a)}" }
             }
             table { class: "sheet__table",
                 thead {
@@ -633,15 +658,29 @@ fn SheetSection(kind: BudgetKind, rows: Vec<Envelope>, on_edit: EventHandler<()>
                     }
                     for e in rows.iter() {
                         {
+                            let eid = e.category_id;
                             let available = e.available();
                             let diff = difference(kind, available, e.spent);
                             let pct = (used_fraction(e.spent, available) * 100.0).clamp(0.0, 100.0);
                             let over = kind.is_spending() && e.budget.is_some() && e.spent > available;
                             let carried_note = (e.rollover && e.carried.round() != Decimal::ZERO)
                                 .then(|| fmt_signed_kr(e.carried));
+                            let is_open = expanded().contains(&eid);
                             rsx! {
-                                tr { key: "{e.category_id}",
+                                tr {
+                                    key: "{eid}",
+                                    class: if is_open { "sheet__row sheet__row--clickable sheet__row--open" } else { "sheet__row sheet__row--clickable" },
+                                    "aria-expanded": "{is_open}",
+                                    onclick: move |_| {
+                                        let mut exp = expanded.write();
+                                        if exp.contains(&eid) {
+                                            exp.remove(&eid);
+                                        } else {
+                                            exp.insert(eid);
+                                        }
+                                    },
                                     td { class: "sheet__name",
+                                        span { class: "sheet__cat-chevron", Icon { name: "chevron-right" } }
                                         span { class: "envelope__dot", style: "background: {e.color};" }
                                         span { class: "sheet__name-text",
                                             "{e.name}"
@@ -671,6 +710,17 @@ fn SheetSection(kind: BudgetKind, rows: Vec<Envelope>, on_edit: EventHandler<()>
                                     td {
                                         class: if e.budget.is_none() { "num muted" } else if diff < Decimal::ZERO { "num diff-neg" } else { "num diff-pos" },
                                         if e.budget.is_some() { "{fmt_signed_kr(diff)}" } else { "–" }
+                                    }
+                                }
+                                if is_open {
+                                    tr { key: "detail-{eid}", class: "sheet__detail-row",
+                                        td { colspan: "4",
+                                            super::category_details::CategoryPurchasesDetail {
+                                                category_id: eid,
+                                                period_start,
+                                                period_end,
+                                            }
+                                        }
                                     }
                                 }
                             }

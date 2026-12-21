@@ -2,6 +2,7 @@ mod analytics;
 mod apple_pay;
 mod budget;
 mod calendar;
+mod category_details;
 mod classify;
 mod goals;
 mod helpers;

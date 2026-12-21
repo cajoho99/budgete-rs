@@ -133,6 +133,8 @@ struct InsightRow {
     parent_id: Option<Uuid>,
     parent_name: Option<String>,
     parent_color: Option<String>,
+    category_budget_kind: Option<String>,
+    parent_budget_kind: Option<String>,
 }
 
 /// Booked expenses in `[start, end]`, including unsorted purchases, for the
@@ -147,7 +149,8 @@ async fn spending_items(
         r#"
         SELECT t.date, t.description, -t.amount AS amount,
                c.id AS category_id, c.name AS category_name, c.color AS category_color,
-               p.id AS parent_id, p.name AS parent_name, p.color AS parent_color
+               p.id AS parent_id, p.name AS parent_name, p.color AS parent_color,
+               c.budget_kind AS category_budget_kind, p.budget_kind AS parent_budget_kind
         FROM report_transactions t
         LEFT JOIN categories c ON c.id = t.category_id
         LEFT JOIN categories p ON p.id = c.parent_id
@@ -179,6 +182,8 @@ async fn spending_items(
             parent_id: r.parent_id,
             parent_name: r.parent_name,
             parent_color: r.parent_color,
+            category_budget_kind: r.category_budget_kind,
+            parent_budget_kind: r.parent_budget_kind,
         })
         .collect())
 }

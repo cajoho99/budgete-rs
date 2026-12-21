@@ -34,12 +34,6 @@ fn category_label(l: Lang, cat: &CategoryInsight) -> String {
     }
 }
 
-fn category_key(cat: &CategoryInsight) -> String {
-    cat.category_id
-        .map(|id| id.to_string())
-        .unwrap_or_else(|| "unsorted".to_string())
-}
-
 // ---------------------------------------------------------------------------
 // Section wrapper
 // ---------------------------------------------------------------------------
@@ -55,21 +49,18 @@ pub fn SpendingInsightsSection(overview: BudgetOverview) -> Element {
     rsx! {
         WaysToSavePanel { overview: overview.clone() }
         div { class: "insights-grid",
-            CategoryInsightsPanel { insights: insights.clone() }
             CommonSpendsPanel { spends: insights.common_spends.clone() }
-        }
-        div { class: "insights-split",
             RepeatedSpendsPanel {
                 repeated: insights.repeated_spends.clone(),
                 lookback_start: insights.lookback_start,
                 lookback_periods: insights.lookback_periods,
             }
-            PurchaseCalendar {
-                period_start: insights.period_start,
-                period_end: insights.period_end,
-                today: overview.today,
-                days: insights.calendar.clone(),
-            }
+        }
+        PurchaseCalendar {
+            period_start: insights.period_start,
+            period_end: insights.period_end,
+            today: overview.today,
+            days: insights.calendar.clone(),
         }
     }
 }
@@ -400,115 +391,6 @@ fn build_tips(
 
     tips.truncate(5);
     tips
-}
-
-// ---------------------------------------------------------------------------
-// Category deep dive
-// ---------------------------------------------------------------------------
-
-#[component]
-fn CategoryInsightsPanel(insights: api::models::SpendingInsights) -> Element {
-    let l = use_lang();
-    rsx! {
-        Panel {
-            title: l.t("Where the money went", "Vart pengarna gick"),
-            icon: "pie",
-            tone: Tone::Pink,
-            class: "insights-categories",
-            if insights.categories.is_empty() {
-                p { class: "empty-state",
-                    {l.t("No purchases in this period.", "Inga köp den här perioden.")}
-                }
-            } else {
-                p { class: "insights-hint",
-                    {l.s(
-                        format!(
-                            "{} across {} purchases this period, split by category.",
-                            fmt_kr(insights.total_spent),
-                            insights.purchase_count
-                        ),
-                        format!(
-                            "{} fördelat på {} köp den här perioden, per kategori.",
-                            fmt_kr(insights.total_spent),
-                            insights.purchase_count
-                        ),
-                    )}
-                }
-                div { class: "cat-insight-list",
-                    for cat in insights.categories.iter() {
-                        {
-                            let label = category_label(l, cat);
-                            let pct = percent(cat.spent, insights.total_spent);
-                            let key = category_key(cat);
-                            let delta = cat.spent - cat.previous_spent;
-                            let trend = (cat.previous_spent > Decimal::ZERO).then(|| {
-                                let change = percent(delta.abs(), cat.previous_spent);
-                                if delta > Decimal::ZERO {
-                                    (format!("↑ {change:.0}%"), l.t("vs previous period", "mot förra perioden"), true)
-                                } else if delta < Decimal::ZERO {
-                                    (format!("↓ {change:.0}%"), l.t("vs previous period", "mot förra perioden"), false)
-                                } else {
-                                    ("=".to_string(), l.t("same as previous period", "samma som förra perioden"), true)
-                                }
-                            });
-                            rsx! {
-                                div { key: "{key}", class: "cat-insight",
-                                    div { class: "cat-insight__row",
-                                        span { class: "cat-insight__name",
-                                            span { class: "envelope__dot", style: "background: {cat.color};" }
-                                            "{label}"
-                                        }
-                                        span { class: "cat-insight__count",
-                                            {l.s(
-                                                format!("{} purchases", cat.purchases),
-                                                format!("{} köp", cat.purchases),
-                                            )}
-                                        }
-                                        span { class: "cat-insight__amount", "{fmt_kr(cat.spent)}" }
-                                        span { class: "cat-insight__pct", "{pct:.1}%" }
-                                    }
-                                    div { class: "cat-insight__track",
-                                        div {
-                                            class: "cat-insight__fill",
-                                            style: "width: {pct:.1}%; background: {cat.color};",
-                                        }
-                                    }
-                                    if let Some((change, note, good)) = trend {
-                                        span {
-                                            class: if good { "cat-insight__trend" } else { "cat-insight__trend cat-insight__trend--up" },
-                                            "{change} {note}"
-                                        }
-                                    }
-                                    if !cat.subcategories.is_empty() {
-                                        div { class: "cat-insight__subs",
-                                            for sub in cat.subcategories.iter() {
-                                                {
-                                                    let sub_pct = percent(sub.spent, insights.total_spent);
-                                                    rsx! {
-                                                        div { key: "{sub.category_id}", class: "cat-insight__sub",
-                                                            span { class: "cat-insight__sub-name",
-                                                                span { class: "envelope__dot", style: "background: {sub.color};" }
-                                                                "{sub.name}"
-                                                            }
-                                                            span { class: "cat-insight__count",
-                                                                {l.s(format!("{} purchases", sub.purchases), format!("{} köp", sub.purchases))}
-                                                            }
-                                                            span { class: "cat-insight__amount", "{fmt_kr(sub.spent)}" }
-                                                            span { class: "cat-insight__pct", "{sub_pct:.1}%" }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------
