@@ -6,47 +6,28 @@
   color: var(--text-muted);
 }
 
-.overview-quick-row {
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  gap: 16px;
-  align-items: stretch;
+// Mosaic / masonry flow for dashboard cards: columns balance height, and each
+// card stays whole so unequal heights pack without big holes.
+.overview-masonry {
+  column-count: 2;
+  column-gap: 18px;
   margin-bottom: 18px;
 
+  > .panel,
   > .checkup-nudge,
-  > .upcoming-panel {
-    margin-bottom: 0;
+  > .home-more {
+    display: block;
+    width: 100%;
+    margin: 0 0 18px;
+    break-inside: avoid;
+    -webkit-column-break-inside: avoid;
+    page-break-inside: avoid;
   }
 }
 
-.overview-main-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-  gap: 16px;
-  align-items: start;
-  margin-bottom: 18px;
-
-  > .panel {
-    margin-bottom: 0;
-  }
-}
-
-.overview-bottom-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.85fr);
-  gap: 16px;
-  align-items: start;
-  margin-bottom: 18px;
-
-  > .panel {
-    margin-bottom: 0;
-  }
-}
-
-@media (max-width: 1024px) {
-  .overview-quick-row,
-  .overview-bottom-grid {
-    grid-template-columns: minmax(0, 1fr);
+@media (max-width: 1100px) {
+  .overview-masonry {
+    column-count: 1;
   }
 }
 
@@ -182,6 +163,23 @@
 
   > .panel {
     margin-bottom: 0;
+  }
+}
+
+@media (min-width: 1101px) {
+  // Any two-up card section that wants the same packed feel can opt in.
+  .home-goals-grid {
+    column-count: 2;
+    column-gap: 16px;
+    display: block;
+
+    > .panel {
+      width: 100%;
+      margin: 0 0 16px;
+      break-inside: avoid;
+      -webkit-column-break-inside: avoid;
+      page-break-inside: avoid;
+    }
   }
 }
 

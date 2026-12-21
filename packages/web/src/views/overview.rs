@@ -67,17 +67,11 @@ fn OverviewContent(overview: BudgetOverview) -> Element {
                 super::budget::BudgetHero { overview: overview.clone() }
             }
 
-            div { class: "overview-quick-row",
+            div { class: "overview-masonry",
                 super::checkup::CheckupNudge {}
                 super::upcoming::UpcomingPaymentsPanel {}
-            }
-
-            div { class: "overview-main-grid",
                 super::budget::BudgetOverviewPanel { envelopes: overview.envelopes.clone() }
                 super::insights::WaysToSavePanel { overview: overview.clone() }
-            }
-
-            div { class: "overview-bottom-grid",
                 super::calendar::PurchaseCalendar {
                     period_start: insights.period_start,
                     period_end: insights.period_end,
@@ -89,30 +83,26 @@ fn OverviewContent(overview: BudgetOverview) -> Element {
                     lookback_start: insights.lookback_start,
                     lookback_periods: insights.lookback_periods,
                 }
-            }
-
-            if !insights.common_spends.is_empty() {
-                details { class: "home-more",
-                    summary { class: "home-more__summary",
-                        span { class: "home-more__title",
-                            Icon { name: "tag" }
-                            {l.t("More: common places", "Mer: vanligaste ställen")}
+                if !insights.common_spends.is_empty() {
+                    details { class: "home-more",
+                        summary { class: "home-more__summary",
+                            span { class: "home-more__title",
+                                Icon { name: "tag" }
+                                {l.t("More: common places", "Mer: vanligaste ställen")}
+                            }
+                            span { class: "home-more__hint",
+                                {l.t(
+                                    "Where the most money went this period",
+                                    "Där mest pengar gick den här perioden",
+                                )}
+                            }
+                            span { class: "home-more__chevron", Icon { name: "chevron-right" } }
                         }
-                        span { class: "home-more__hint",
-                            {l.t(
-                                "Where the most money went this period",
-                                "Där mest pengar gick den här perioden",
-                            )}
+                        div { class: "home-more__body",
+                            super::insights::CommonSpendsPanel { spends: insights.common_spends.clone() }
                         }
-                        span { class: "home-more__chevron", Icon { name: "chevron-right" } }
-                    }
-                    div { class: "home-more__body",
-                        super::insights::CommonSpendsPanel { spends: insights.common_spends.clone() }
                     }
                 }
-            }
-
-            div { class: "home-goals-grid",
                 super::goals::GoalsSummary {}
                 super::streaks::StreaksSummary {}
             }

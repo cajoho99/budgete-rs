@@ -633,6 +633,13 @@ fn SplitBar(#[props(into)] label: String, parts: Vec<SplitPart>) -> Element {
 // The budget in detail: one table per section
 // ---------------------------------------------------------------------------
 
+fn active_kinds(envelopes: &[Envelope]) -> Vec<BudgetKind> {
+    KINDS
+        .into_iter()
+        .filter(|kind| envelopes.iter().any(|e| e.kind == *kind))
+        .collect()
+}
+
 #[component]
 fn BudgetSheet(
     envelopes: Vec<Envelope>,
@@ -643,26 +650,23 @@ fn BudgetSheet(
     let l = use_lang();
     rsx! {
         h2 { class: "budget-section-title", {l.t("The budget in detail", "Budgeten i detalj")} }
-        div { class: "sheet-grid",
-            for kind in KINDS {
+        div {
+            class: if active_kinds(&envelopes).len() > 1 { "sheet-grid sheet-grid--mosaic" } else { "sheet-grid" },
+            for kind in active_kinds(&envelopes) {
                 {
                     let rows: Vec<Envelope> = envelopes
                         .iter()
                         .filter(|e| e.kind == kind)
                         .cloned()
                         .collect();
-                    if rows.is_empty() {
-                        rsx! {}
-                    } else {
-                        rsx! {
-                            SheetSection {
-                                key: "{kind.as_str()}",
-                                kind,
-                                rows,
-                                period_start,
-                                period_end,
-                                on_edit,
-                            }
+                    rsx! {
+                        SheetSection {
+                            key: "{kind.as_str()}",
+                            kind,
+                            rows,
+                            period_start,
+                            period_end,
+                            on_edit,
                         }
                     }
                 }
