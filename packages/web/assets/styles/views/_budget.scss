@@ -547,12 +547,16 @@
     }
   }
 
-  // Top-level categories use their own category color as background.
+  // Top-level categories use a softened, low-saturation tint of their category
+  // color so the table stays calm and text remains readable in both themes.
   &__row--top {
+    --row-bg: color-mix(in srgb, var(--row-raw) 24%, var(--bg-card));
+    --row-ink: var(--text-primary);
+
     td {
       background: var(--row-bg);
       color: var(--row-ink);
-      border-bottom-color: color-mix(in srgb, var(--row-ink) 18%, transparent);
+      border-bottom-color: color-mix(in srgb, var(--row-raw) 28%, var(--border-subtle));
     }
 
     td:first-child {
@@ -596,7 +600,7 @@
 
   &__row--top {
     &.sheet__row--clickable:hover td {
-      background: color-mix(in srgb, var(--row-bg) 88%, var(--row-ink));
+      background: color-mix(in srgb, var(--row-raw) 32%, var(--bg-card));
     }
 
     &.sheet__row--open td {

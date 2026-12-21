@@ -11,9 +11,7 @@ use chrono::{Datelike, NaiveDate};
 use dioxus::prelude::*;
 use rust_decimal::Decimal;
 use ui::budget::{budget_mood, per_day, period_days, used_fraction};
-use ui::{
-    contrast_text, fmt_kr, use_lang, Icon, Lang, Mood, MoonMood, PageHeader, Panel, Tile, Tone,
-};
+use ui::{fmt_kr, use_lang, Icon, Lang, Mood, MoonMood, PageHeader, Panel, Tile, Tone};
 use uuid::Uuid;
 
 use crate::Route;
@@ -741,7 +739,7 @@ fn SheetSection(
                                 tr {
                                     key: "{eid}",
                                     class: if is_open { "sheet__row sheet__row--top sheet__row--clickable sheet__row--open" } else { "sheet__row sheet__row--top sheet__row--clickable" },
-                                    style: "--row-bg: {e.color}; --row-ink: {contrast_text(&e.color)};",
+                                    style: "--row-raw: {e.color};",
                                     "aria-expanded": "{is_open}",
                                     onclick: move |_| {
                                         if has_subs {
