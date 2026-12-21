@@ -534,6 +534,12 @@ pub struct CategoryPurchaseItem {
     pub description: String,
     /// Positive expense amount.
     pub amount: Decimal,
+    /// Who paid, when known.
+    #[serde(default)]
+    pub paid_by_name: Option<String>,
+    /// Who the purchase was for; `None` means shared by the household.
+    #[serde(default)]
+    pub for_user_name: Option<String>,
 }
 
 // ---------------------------------------------------------------------------

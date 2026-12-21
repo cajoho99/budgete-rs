@@ -22,12 +22,16 @@ pub async fn get_category_purchases(
     date_to: NaiveDate,
 ) -> Result<Vec<CategoryPurchaseGroup>, ServerFnError> {
     let household_id = current_household_id().await?;
-    let rows: Vec<(NaiveDate, String, Decimal)> = sqlx::query_as(
+    let rows: Vec<(NaiveDate, String, Decimal, Option<String>, Option<String>)> = sqlx::query_as(
         r#"
-        SELECT t.date, t.description, -t.amount
+        SELECT t.date, t.description, -t.amount,
+               COALESCE(NULLIF(trim(pu.name), ''), pu.email) AS paid_by_name,
+               COALESCE(NULLIF(trim(fu.name), ''), fu.email) AS for_user_name
         FROM report_transactions t
         JOIN categories c ON c.id = t.category_id
         LEFT JOIN categories p ON p.id = c.parent_id
+        LEFT JOIN users pu ON pu.id = t.paid_by
+        LEFT JOIN users fu ON fu.id = t.for_user
         WHERE t.household_id = $1
           AND t.date >= $2
           AND t.date <= $3
@@ -49,11 +53,15 @@ pub async fn get_category_purchases(
 
     let items: Vec<PurchaseItem> = rows
         .into_iter()
-        .map(|(date, description, amount)| PurchaseItem {
-            date,
-            description,
-            amount,
-        })
+        .map(
+            |(date, description, amount, paid_by_name, for_user_name)| PurchaseItem {
+                date,
+                description,
+                amount,
+                paid_by_name,
+                for_user_name,
+            },
+        )
         .collect();
     Ok(group_purchases(&items))
 }

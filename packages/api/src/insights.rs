@@ -61,6 +61,9 @@ pub struct PurchaseItem {
     pub description: String,
     /// Positive expense amount.
     pub amount: Decimal,
+    pub paid_by_name: Option<String>,
+    /// `None` means shared by the household.
+    pub for_user_name: Option<String>,
 }
 
 /// A place/description we are aggregating together.
@@ -366,6 +369,8 @@ pub fn group_purchases(items: &[PurchaseItem]) -> Vec<CategoryPurchaseGroup> {
             date: item.date,
             description: item.description.trim().to_string(),
             amount: item.amount,
+            paid_by_name: item.paid_by_name.clone(),
+            for_user_name: item.for_user_name.clone(),
         });
     }
 
@@ -643,16 +648,22 @@ mod tests {
                 date: date(2026, 6, 1),
                 description: "ICA 123".to_string(),
                 amount: d("200"),
+                paid_by_name: None,
+                for_user_name: None,
             },
             PurchaseItem {
                 date: date(2026, 6, 2),
                 description: "ICA 456".to_string(),
                 amount: d("400"),
+                paid_by_name: None,
+                for_user_name: None,
             },
             PurchaseItem {
                 date: date(2026, 6, 3),
                 description: "Coffee".to_string(),
                 amount: d("100"),
+                paid_by_name: None,
+                for_user_name: None,
             },
         ];
         let groups = group_purchases(&items);

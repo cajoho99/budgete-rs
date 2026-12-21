@@ -7,6 +7,10 @@ use dioxus::prelude::*;
 use ui::{fmt_date_lang, fmt_kr, use_lang};
 use uuid::Uuid;
 
+fn first_name(name: &str) -> &str {
+    name.split_whitespace().next().unwrap_or(name)
+}
+
 #[component]
 pub fn CategoryPurchasesDetail(
     category_id: Uuid,
@@ -53,7 +57,31 @@ pub fn CategoryPurchasesDetail(
                                             span { class: "purchase-item__date",
                                                 {fmt_date_lang(Some(item.date), l)}
                                             }
-                                            span { class: "purchase-item__name", "{item.description}" }
+                                            div { class: "purchase-item__main",
+                                                span { class: "purchase-item__name", "{item.description}" }
+                                                div { class: "purchase-item__flags",
+                                                    if let Some(name) = item.paid_by_name.as_deref() {
+                                                        span { class: "purchase-flag purchase-flag--payer",
+                                                            {l.s(
+                                                                format!("Paid by {}", first_name(name)),
+                                                                format!("Betald av {}", first_name(name)),
+                                                            )}
+                                                        }
+                                                    }
+                                                    if let Some(name) = item.for_user_name.as_deref() {
+                                                        span { class: "purchase-flag purchase-flag--personal",
+                                                            {l.s(
+                                                                format!("For {}", first_name(name)),
+                                                                format!("För {}", first_name(name)),
+                                                            )}
+                                                        }
+                                                    } else {
+                                                        span { class: "purchase-flag purchase-flag--shared",
+                                                            {l.t("Shared", "Gemensam")}
+                                                        }
+                                                    }
+                                                }
+                                            }
                                             span { class: "purchase-item__amount", "{fmt_kr(item.amount)}" }
                                         }
                                     }
