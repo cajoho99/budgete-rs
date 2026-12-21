@@ -1,19 +1,23 @@
 mod analytics;
 mod apple_pay;
 mod budget;
+mod calendar;
 mod classify;
 mod goals;
 mod helpers;
 mod household_settings;
 mod household_setup;
+mod insights;
 mod login;
 mod per_person;
 mod projects;
 mod recurring;
 mod rules;
 mod split;
+mod streaks;
 mod transaction_links;
 mod transactions;
+mod upcoming;
 mod upload;
 
 pub use analytics::Analytics;

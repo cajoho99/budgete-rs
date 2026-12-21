@@ -1,0 +1,618 @@
+// ── Spending insights on the Budget home page ─────────────────────────────
+
+.insights-hint {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.insights-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 18px;
+
+  > .panel {
+    margin-bottom: 0;
+  }
+}
+
+.insights-split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 18px;
+
+  > .panel {
+    margin-bottom: 0;
+  }
+}
+
+@media (max-width: 1024px) {
+  .insights-grid,
+  .insights-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// ── Ways to save ──────────────────────────────────────────────────────────
+
+.tips-panel {
+  margin-bottom: 18px;
+}
+
+.tips-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.tip-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-card-alt);
+  min-width: 0;
+
+  &__text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    h3 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+  }
+
+  &__link {
+    align-self: flex-start;
+    font-size: 12px;
+    padding: 0;
+  }
+}
+
+// ── Category deep dive ────────────────────────────────────────────────────
+
+.cat-insight-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cat-insight {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+
+  &__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto 52px;
+    gap: 10px;
+    align-items: baseline;
+  }
+
+  &__name {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__count {
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  &__amount {
+    font-size: 14px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+    color: var(--text-primary);
+  }
+
+  &__pct {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    color: var(--text-muted);
+  }
+
+  &__track {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--bg-row-alt);
+    overflow: hidden;
+  }
+
+  &__fill {
+    height: 100%;
+    min-width: 2px;
+    border-radius: 4px;
+  }
+
+  &__trend {
+    font-size: 11px;
+    color: var(--income);
+  }
+
+  &__trend--up {
+    color: var(--expense);
+  }
+
+  &__subs {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 2px 0 4px 14px;
+    padding-left: 10px;
+    border-left: 2px solid var(--border-subtle);
+  }
+
+  &__sub {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto 52px;
+    gap: 10px;
+    align-items: baseline;
+  }
+
+  &__sub-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--text-secondary);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+
+    .envelope__dot {
+      width: 8px;
+      height: 8px;
+    }
+  }
+}
+
+@media (max-width: 640px) {
+  .cat-insight__row,
+  .cat-insight__sub {
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+  }
+
+  .cat-insight__count {
+    display: none;
+  }
+}
+
+// ── Common places / repeated spending lists ──────────────────────────────
+
+.common-list,
+.repeat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border-subtle);
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__name {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--text-muted);
+
+    .envelope__dot {
+      width: 9px;
+      height: 9px;
+    }
+  }
+
+  &__total {
+    flex: none;
+    font-size: 14px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+}
+
+.repeat-list__amounts {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+}
+
+.repeat-list__per {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+// ── Purchase calendar ────────────────────────────────────────────────────
+
+.calendar-panel {
+  overflow: hidden;
+}
+
+.cal {
+  &__weekdays,
+  &__week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  &__weekdays {
+    margin-bottom: 3px;
+  }
+
+  &__weekday {
+    padding: 2px 0;
+    text-align: center;
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  &__weeks {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    max-height: 520px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+}
+
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 2px;
+  min-height: 52px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card-alt);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--bg-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  &--outside {
+    visibility: hidden;
+    cursor: default;
+  }
+
+  &--today {
+    border-color: var(--accent);
+  }
+
+  &--selected {
+    background: var(--green);
+    border-color: var(--forest);
+    color: var(--green-ink);
+  }
+
+  &--has-spend .cal-day__num {
+    font-weight: 700;
+  }
+
+  &__num {
+    font-size: 11px;
+    line-height: 1;
+    color: var(--text-muted);
+  }
+
+  &--selected &__num {
+    color: inherit;
+  }
+
+  &__total {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    color: var(--expense);
+  }
+
+  &--selected &__total {
+    color: inherit;
+  }
+
+  &__count {
+    display: none;
+  }
+}
+
+.cal-detail {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 6px;
+
+    h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+  }
+
+  &__total {
+    font-size: 14px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    color: var(--expense);
+    white-space: nowrap;
+  }
+
+  &__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+.cal-purchase {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border-subtle);
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__name {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  &__meta {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 1px 0 0;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  &__amount {
+    flex: none;
+    font-size: 13px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+}
+
+// ── No-spend streak goals ─────────────────────────────────────────────────
+
+.streaks-section {
+  margin-top: 10px;
+}
+
+.streaks-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  gap: 18px;
+  align-items: start;
+  margin-bottom: 18px;
+
+  > .panel {
+    margin-bottom: 0;
+  }
+}
+
+@media (max-width: 860px) {
+  .streaks-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.streaks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.streaks-empty {
+  padding: 18px 20px;
+  border-radius: var(--radius);
+  border: 1px dashed var(--border-input);
+  background: var(--bg-card-alt);
+  color: var(--text-muted);
+  font-size: 14px;
+
+  p {
+    margin: 0;
+  }
+}
+
+.streak-card {
+  padding: 16px 18px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-surface);
+
+  &--reached {
+    border-color: var(--forest);
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+
+  &__title {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+  }
+
+  &__count {
+    margin: 0 0 8px;
+    font-size: 14px;
+    color: var(--text-muted);
+
+    strong {
+      color: var(--text-primary);
+    }
+  }
+
+  &__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 550;
+      color: var(--text-secondary);
+    }
+  }
+
+  &__done {
+    background: var(--green) !important;
+    color: var(--green-ink) !important;
+  }
+}
+
+.streaks-summary {
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__row {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 4px;
+    font-size: 14px;
+  }
+
+  &__name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  &__amount {
+    flex: none;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    background: var(--bg-card-alt);
+    white-space: nowrap;
+  }
+}

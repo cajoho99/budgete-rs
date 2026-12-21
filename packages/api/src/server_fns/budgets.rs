@@ -11,9 +11,18 @@ use rust_decimal::Decimal;
 
 #[cfg(feature = "server")]
 use {
-    crate::auth::session::current_household_id, crate::db::pool, crate::models::Envelope,
-    std::collections::HashMap, uuid::Uuid,
+    crate::auth::session::current_household_id,
+    crate::db::pool,
+    crate::insights::{build_insights, SpendItem},
+    crate::models::Envelope,
+    std::collections::HashMap,
+    uuid::Uuid,
 };
+
+/// How many budget periods (including the current one) are scanned when
+/// looking for repeated spending on the home page.
+#[cfg(feature = "server")]
+const INSIGHT_LOOKBACK_PERIODS: i32 = 12;
 
 /// How many earlier periods the suggested budget averages over.
 pub const SUGGESTION_PERIODS: i32 = 3;
@@ -110,6 +119,68 @@ pub fn outcome(kind: BudgetKind, net_out: Decimal) -> Decimal {
 #[cfg(feature = "server")]
 fn db_err(e: sqlx::Error) -> ServerFnError {
     ServerFnError::new(e.to_string())
+}
+
+#[cfg(feature = "server")]
+#[derive(sqlx::FromRow)]
+struct InsightRow {
+    date: NaiveDate,
+    description: String,
+    amount: Decimal,
+    category_id: Option<Uuid>,
+    category_name: Option<String>,
+    category_color: Option<String>,
+    parent_id: Option<Uuid>,
+    parent_name: Option<String>,
+    parent_color: Option<String>,
+}
+
+/// Booked expenses in `[start, end]`, including unsorted purchases, for the
+/// home-page spending insights.
+#[cfg(feature = "server")]
+async fn spending_items(
+    household_id: Uuid,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> Result<Vec<SpendItem>, ServerFnError> {
+    let rows: Vec<InsightRow> = sqlx::query_as(
+        r#"
+        SELECT t.date, t.description, -t.amount AS amount,
+               c.id AS category_id, c.name AS category_name, c.color AS category_color,
+               p.id AS parent_id, p.name AS parent_name, p.color AS parent_color
+        FROM report_transactions t
+        LEFT JOIN categories c ON c.id = t.category_id
+        LEFT JOIN categories p ON p.id = c.parent_id
+        WHERE t.household_id = $1
+          AND t.date >= $2
+          AND t.date <= $3
+          AND t.amount < 0
+          AND t.is_pending = false
+          AND COALESCE(c.ignored, false) = false
+          AND COALESCE(p.ignored, false) = false
+        ORDER BY t.date, t.id
+        "#,
+    )
+    .bind(household_id)
+    .bind(start)
+    .bind(end)
+    .fetch_all(pool())
+    .await
+    .map_err(db_err)?;
+    Ok(rows
+        .into_iter()
+        .map(|r| SpendItem {
+            date: r.date,
+            description: r.description,
+            amount: r.amount,
+            category_id: r.category_id,
+            category_name: r.category_name,
+            category_color: r.category_color,
+            parent_id: r.parent_id,
+            parent_name: r.parent_name,
+            parent_color: r.parent_color,
+        })
+        .collect())
 }
 
 /// Net spending (purchases minus refunds) per top-level category in a date range.
@@ -299,6 +370,21 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
     .await
     .map_err(db_err)?;
 
+    // Patterns use the configured budget period (not calendar months) and look
+    // back over several such periods to find repeated spending.
+    let (prev_start, prev_end) = budget_period(config.as_ref(), today, -1);
+    let lookback_start = budget_period(config.as_ref(), today, -(INSIGHT_LOOKBACK_PERIODS - 1)).0;
+    let items = spending_items(household_id, lookback_start, end).await?;
+    let insights = build_insights(
+        &items,
+        start,
+        end,
+        prev_start,
+        prev_end,
+        lookback_start,
+        INSIGHT_LOOKBACK_PERIODS,
+    );
+
     Ok(BudgetOverview {
         outlay_balance,
         period_start: start,
@@ -308,6 +394,7 @@ pub async fn get_budget_overview() -> Result<BudgetOverview, ServerFnError> {
         income,
         unsorted_count,
         unsorted_spent,
+        insights,
     })
 }
 

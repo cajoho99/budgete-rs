@@ -394,6 +394,146 @@ pub struct BudgetOverview {
     /// Balance of Utlägg: negative = friends still owe you this much.
     #[serde(default)]
     pub outlay_balance: Decimal,
+    /// Patterns, repeated spending and the purchase calendar for the home page.
+    pub insights: SpendingInsights,
+}
+
+// ---------------------------------------------------------------------------
+// Spending insights (home page)
+// ---------------------------------------------------------------------------
+
+/// Spending patterns for the current budget period plus repeated spending
+/// across recent budget periods. All spending amounts are positive.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SpendingInsights {
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub total_spent: Decimal,
+    pub purchase_count: i64,
+    /// Spending categories, largest first. `category_id == None` is unsorted.
+    pub categories: Vec<CategoryInsight>,
+    /// Places/descriptions where the most money went this period.
+    pub common_spends: Vec<MerchantSpend>,
+    /// Places/descriptions bought more than once across recent budget periods.
+    pub repeated_spends: Vec<RepeatedSpend>,
+    /// Purchases grouped by day for the calendar view, oldest day first.
+    pub calendar: Vec<DaySpending>,
+    /// Start of the window used to find repeated spending.
+    pub lookback_start: NaiveDate,
+    /// Number of budget periods in the repeated-spending window (current one included).
+    pub lookback_periods: i32,
+}
+
+/// One top-level category's spending this period, with subcategory breakdown.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CategoryInsight {
+    /// `None` for purchases that have not been sorted yet.
+    pub category_id: Option<Uuid>,
+    /// Empty for unsorted purchases; the UI shows a translated label.
+    pub name: String,
+    pub color: String,
+    pub spent: Decimal,
+    pub purchases: i64,
+    /// Spending in the previous budget period, for a simple comparison.
+    pub previous_spent: Decimal,
+    pub subcategories: Vec<SubcategoryInsight>,
+}
+
+/// One subcategory's spending inside its parent category.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SubcategoryInsight {
+    pub category_id: Uuid,
+    pub name: String,
+    pub color: String,
+    pub spent: Decimal,
+    pub purchases: i64,
+}
+
+/// One place (normalised purchase description) that took money this period.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MerchantSpend {
+    pub name: String,
+    pub category_id: Option<Uuid>,
+    pub category_name: Option<String>,
+    pub category_color: Option<String>,
+    /// Total spent at this place, positive.
+    pub total: Decimal,
+    pub purchases: i64,
+    /// Average per purchase, positive.
+    pub average: Decimal,
+    pub last_date: NaiveDate,
+}
+
+/// One place/description that repeats across recent budget periods.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RepeatedSpend {
+    pub name: String,
+    pub category_id: Option<Uuid>,
+    pub category_name: Option<String>,
+    pub category_color: Option<String>,
+    pub total: Decimal,
+    pub purchases: i64,
+    pub average: Decimal,
+    /// Average spent per budget period over the lookback window.
+    pub per_period: Decimal,
+    pub first_date: NaiveDate,
+    pub last_date: NaiveDate,
+}
+
+/// One day's purchases for the calendar view.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DaySpending {
+    pub date: NaiveDate,
+    pub total: Decimal,
+    pub purchases: Vec<DayPurchase>,
+}
+
+/// A single purchase in the calendar day list.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DayPurchase {
+    pub description: String,
+    /// Positive expense amount.
+    pub amount: Decimal,
+    pub category_id: Option<Uuid>,
+    pub category_name: Option<String>,
+    pub category_color: Option<String>,
+}
+
+// ---------------------------------------------------------------------------
+// No-spend streak goals
+// ---------------------------------------------------------------------------
+
+/// A habit goal such as "7 days without buying food out". Counts consecutive
+/// days with no expense in the chosen category (or any category when `category`
+/// is `None`) from `start_date` through today.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SpendingStreak {
+    pub id: Uuid,
+    /// `None` means any spending counts as breaking the streak.
+    pub category: Option<Category>,
+    pub target_days: i32,
+    pub start_date: NaiveDate,
+    /// Consecutive no-spend days ending today.
+    pub current_days: i32,
+    /// Longest no-spend run since `start_date`.
+    pub best_days: i32,
+    pub last_spend_date: Option<NaiveDate>,
+}
+
+// ---------------------------------------------------------------------------
+// Upcoming payments
+// ---------------------------------------------------------------------------
+
+/// A manually planned upcoming payment. Recurring charges predicted from
+/// history are combined with these on the home page.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PlannedPayment {
+    pub id: Uuid,
+    pub description: String,
+    /// Expected money out, as a positive value.
+    pub amount: Decimal,
+    pub due_date: NaiveDate,
+    pub category: Option<Category>,
 }
 
 /// A budget amount and section to store for one top-level category

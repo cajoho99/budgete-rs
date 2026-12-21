@@ -7,7 +7,7 @@ use dioxus::prelude::*;
 use rust_decimal::Decimal;
 use ui::{fmt_date_lang, fmt_kr, use_lang, CategoryBadge, Lang, PageHeader, Panel, Tone};
 
-fn cadence_label(l: Lang, c: Cadence) -> &'static str {
+pub(crate) fn cadence_label(l: Lang, c: Cadence) -> &'static str {
     match c {
         Cadence::Weekly => l.t("Every week", "Varje vecka"),
         Cadence::Monthly => l.t("Every month", "Varje månad"),

@@ -1,4 +1,4 @@
-//! The Budget page: the app's home. Answers "how are we doing this month?" in
+//! The Budget page: the app's home. Answers "how are we doing this period?" in
 //! plain words, with one envelope per category and a moon mascot whose mood
 //! follows the budget.
 
@@ -46,13 +46,13 @@ fn BudgetContent(
 
     let subtitle = if has_budget {
         l.t(
-            "How much is left this month, and where the money goes.",
-            "Hur mycket som finns kvar den här månaden, och vart pengarna går.",
+            "How much is left this period, and where the money goes.",
+            "Hur mycket som finns kvar den här perioden, och vart pengarna går.",
         )
     } else {
         l.t(
-            "A simple plan for what you want to spend each month.",
-            "En enkel plan för vad ni vill lägga varje månad.",
+            "A simple plan for what you want to spend each budget period.",
+            "En enkel plan för vad ni vill lägga varje budgetperiod.",
         )
     };
 
@@ -78,23 +78,30 @@ fn BudgetContent(
                     on_saved,
                     on_cancel: move |_| editing.set(false),
                 }
-            } else if !has_budget {
-                BudgetIntro {
-                    envelopes: overview.envelopes.clone(),
-                    on_saved,
-                    on_customize: move |_| editing.set(true),
-                }
             } else {
-                BudgetHero { overview: overview.clone() }
-                if overview.unsorted_count > 0 {
-                    UnsortedNudge { count: overview.unsorted_count }
+                if !has_budget {
+                    BudgetIntro {
+                        envelopes: overview.envelopes.clone(),
+                        on_saved,
+                        on_customize: move |_| editing.set(true),
+                    }
+                } else {
+                    BudgetHero { overview: overview.clone() }
+                    if overview.unsorted_count > 0 {
+                        UnsortedNudge { count: overview.unsorted_count }
+                    }
+                    if overview.outlay_balance.abs() >= Decimal::ONE {
+                        OutlayCard { balance: overview.outlay_balance }
+                    }
+                    BudgetOverviewPanel { envelopes: overview.envelopes.clone() }
                 }
-                if overview.outlay_balance.abs() >= Decimal::ONE {
-                    OutlayCard { balance: overview.outlay_balance }
+                super::upcoming::UpcomingPaymentsPanel {}
+                super::insights::SpendingInsightsSection { overview: overview.clone() }
+                if has_budget {
+                    BudgetSheet { envelopes: overview.envelopes.clone(), on_edit: move |_| editing.set(true) }
+                    super::goals::GoalsSummary {}
                 }
-                BudgetOverviewPanel { envelopes: overview.envelopes.clone() }
-                BudgetSheet { envelopes: overview.envelopes.clone(), on_edit: move |_| editing.set(true) }
-                super::goals::GoalsSummary {}
+                super::streaks::StreaksSummary {}
             }
         }
     }
@@ -138,17 +145,17 @@ fn BudgetHero(overview: BudgetOverview) -> Element {
             .to_string(),
         Mood::Careful => l
             .t(
-                "Money is going a little fast this month. Take it easy for a while.",
-                "Pengarna går lite fort den här månaden. Ta det lugnt ett tag.",
+                "Money is going a little fast this period. Take it easy for a while.",
+                "Pengarna går lite fort den här perioden. Ta det lugnt ett tag.",
             )
             .to_string(),
         Mood::Worried | Mood::Sleepy => l.s(
             format!(
-                "The budget is used up for this time. No worries – a new month starts {}.",
+                "The budget is used up for this time. No worries – a new period starts {}.",
                 short_date(l, next_start)
             ),
             format!(
-                "Budgeten är slut för den här gången. Ingen fara – en ny månad börjar {}.",
+                "Budgeten är slut för den här gången. Ingen fara – en ny period börjar {}.",
                 short_date(l, next_start)
             ),
         ),
@@ -173,7 +180,7 @@ fn BudgetHero(overview: BudgetOverview) -> Element {
                 }
                 p { class: "budget-hero__amount", "{fmt_kr(left)}" }
                 p { class: "budget-hero__scope",
-                    {l.t("for everyday costs this month", "på rörliga kostnader den här månaden")}
+                    {l.t("for everyday costs this period", "på rörliga kostnader den här perioden")}
                 }
                 p { class: "budget-hero__mood", "{mood_text}" }
 
@@ -308,12 +315,12 @@ fn kind_hint(l: Lang, kind: BudgetKind) -> &'static str {
             "Lön och andra pengar som kommer in.",
         ),
         BudgetKind::Fixed => l.t(
-            "The same every month, like rent and insurance.",
-            "Samma varje månad, som hyra och försäkringar.",
+            "The same every period, like rent and insurance.",
+            "Samma varje period, som hyra och försäkringar.",
         ),
         BudgetKind::Variable => l.t(
-            "Changes from month to month, like food and fun.",
-            "Ändras från månad till månad, som mat och nöjen.",
+            "Changes from period to period, like food and fun.",
+            "Ändras från period till period, som mat och nöjen.",
         ),
         BudgetKind::Savings => l.t("Money you put aside.", "Pengar ni lägger undan."),
     }
@@ -653,7 +660,7 @@ fn SheetSection(kind: BudgetKind, rows: Vec<Envelope>, on_edit: EventHandler<()>
                                         if let Some(note) = carried_note {
                                             small {
                                                 class: "sheet__carried",
-                                                title: l.t("Carried over from earlier months", "Med från tidigare månader"),
+                                                title: l.t("Carried over from earlier periods", "Med från tidigare perioder"),
                                                 "{note}"
                                             }
                                         } else if e.rollover {
@@ -735,8 +742,8 @@ fn BudgetIntro(
             h2 { class: "budget-intro__title", {l.t("Hi! Shall we make a budget?", "Hej! Ska vi göra en budget?")} }
             p { class: "budget-intro__lead",
                 {l.t(
-                    "A budget is just a plan for how much you want to spend on food, fun and everything else each month. The app keeps track and lets you know if something starts running out.",
-                    "En budget är bara en plan för hur mycket ni vill lägga på mat, nöjen och allt annat varje månad. Appen håller koll och säger till om något börjar ta slut.",
+                    "A budget is just a plan for how much you want to spend on food, fun and everything else each budget period. The app keeps track and lets you know if something starts running out.",
+                    "En budget är bara en plan för hur mycket ni vill lägga på mat, nöjen och allt annat varje budgetperiod. Appen håller koll och säger till om något börjar ta slut.",
                 )}
             }
 
@@ -760,8 +767,8 @@ fn BudgetIntro(
                 div { class: "budget-intro__suggestion",
                     p { class: "budget-intro__suggestion-title",
                         {l.t(
-                            "We looked at your last few months and made a suggestion:",
-                            "Vi har tittat på era senaste månader och gjort ett förslag:",
+                            "We looked at your last few periods and made a suggestion:",
+                            "Vi har tittat på era senaste perioder och gjort ett förslag:",
                         )}
                     }
                     ul {
@@ -774,8 +781,8 @@ fn BudgetIntro(
                                 }
                                 span { class: "budget-intro__amount",
                                     {l.s(
-                                        format!("{} a month", fmt_kr(e.suggested)),
-                                        format!("{} i månaden", fmt_kr(e.suggested)),
+                                        format!("{} per period", fmt_kr(e.suggested)),
+                                        format!("{} per period", fmt_kr(e.suggested)),
                                     )}
                                 }
                             }
@@ -935,7 +942,7 @@ fn BudgetEditor(
 
     rsx! {
         Panel {
-            title: l.t("How much per month?", "Hur mycket per månad?"),
+            title: l.t("How much per period?", "Hur mycket per period?"),
             icon: "pencil",
             tone: Tone::Green,
             class: "budget-editor",
@@ -948,14 +955,14 @@ fn BudgetEditor(
             },
             p { class: "budget-editor__hint",
                 {l.t(
-                    "Write how much you expect or want for each thing in a normal month, and which part of the budget it belongs to. Leave it empty to skip.",
-                    "Skriv hur mycket ni räknar med eller vill lägga på varje sak en vanlig månad, och vilken del av budgeten den hör till. Lämna tomt för att hoppa över.",
+                    "Write how much you expect or want for each thing in a normal period, and which part of the budget it belongs to. Leave it empty to skip.",
+                    "Skriv hur mycket ni räknar med eller vill lägga på varje sak en vanlig period, och vilken del av budgeten den hör till. Lämna tomt för att hoppa över.",
                 )}
             }
             p { class: "budget-editor__hint",
                 {l.t(
-                    "Roll over: what's left (or overspent) at the end of the month carries into the next. If you change the amount later, earlier months are counted with the new amount.",
-                    "Följer med: det som blir kvar (eller överskrids) i slutet av månaden följer med till nästa. Ändrar ni beloppet senare räknas tidigare månader med det nya beloppet.",
+                    "Roll over: what's left (or overspent) at the end of the period carries into the next. If you change the amount later, earlier periods are counted with the new amount.",
+                    "Följer med: det som blir kvar (eller överskrids) i slutet av perioden följer med till nästa. Ändrar ni beloppet senare räknas tidigare perioder med det nya beloppet.",
                 )}
             }
             for kind in KINDS {
@@ -977,8 +984,8 @@ fn BudgetEditor(
                                             if spent > Decimal::ZERO {
                                                 small {
                                                     {l.s(
-                                                        format!("{} so far this month", fmt_kr(spent)),
-                                                        format!("{} hittills i månaden", fmt_kr(spent)),
+                                                        format!("{} so far this period", fmt_kr(spent)),
+                                                        format!("{} hittills i perioden", fmt_kr(spent)),
                                                     )}
                                                 }
                                             }
@@ -1009,8 +1016,8 @@ fn BudgetEditor(
                                         if kind.is_spending() {
                                             label { class: "checkbox-row checkbox-row--sm budget-editor__rollover",
                                                 title: l.t(
-                                                    "Carry what's left (or overspent) into next month",
-                                                    "Låt det som blir kvar (eller överskrids) följa med till nästa månad",
+                                                    "Carry what's left (or overspent) into the next period",
+                                                    "Låt det som blir kvar (eller överskrids) följa med till nästa period",
                                                 ),
                                                 input {
                                                     r#type: "checkbox",

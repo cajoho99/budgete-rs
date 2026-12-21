@@ -295,6 +295,7 @@ pub fn Goals() -> Element {
                     }
                 }
             }
+            super::streaks::StreakGoals {}
         }
     }
 }

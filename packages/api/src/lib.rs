@@ -12,11 +12,17 @@ pub mod period;
 /// Savings-goal SQL shared with the DB tests (no DB access).
 pub mod goals;
 
+/// Spending-pattern aggregation for the home page (no DB).
+pub mod insights;
+
 /// Subscription / recurring-charge detection (no DB).
 pub mod recurring;
 
 /// Auto-categorization rule matching (no DB; compiles for client and server).
 pub mod rules;
+
+/// No-spend streak calculations (no DB).
+pub mod streaks;
 
 /// Live Apple Pay purchases (Wallet Shortcut) and their bank confirmation.
 pub mod wallet;
@@ -59,9 +65,11 @@ pub use server_fns::groups::*;
 pub use server_fns::household::*;
 pub use server_fns::links::*;
 pub use server_fns::local_mode::*;
+pub use server_fns::planned::*;
 pub use server_fns::recurring::*;
 pub use server_fns::rules::*;
 pub use server_fns::split::*;
+pub use server_fns::streaks::*;
 pub use server_fns::theme::*;
 pub use server_fns::transactions::*;
 pub use server_fns::wallet::*;

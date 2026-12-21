@@ -18,8 +18,13 @@ pub fn CategorySelect(
     #[props(default)] parents_selectable: bool,
     #[props(into, default)] id: Option<String>,
     #[props(into, default = "input-std".to_string())] class: String,
+    /// Label for the empty option; defaults to "Choose category…".
+    #[props(into, default)]
+    empty_label: Option<String>,
 ) -> Element {
     let l = use_lang();
+    let empty_label =
+        empty_label.unwrap_or_else(|| l.t("Choose category…", "Välj kategori…").to_string());
     let parents: Vec<&Category> = categories
         .iter()
         .filter(|c| c.parent_id.is_none())
@@ -38,7 +43,7 @@ pub fn CategorySelect(
             class,
             "aria-label": l.t("Category", "Kategori"),
             onchange: move |e| on_change.call(Uuid::parse_str(&e.value()).ok()),
-            option { value: "", selected: value.is_none(), {l.t("Choose category…", "Välj kategori…")} }
+            option { value: "", selected: value.is_none(), "{empty_label}" }
             for p in parents {
                 {
                     let subs = subs_of(p.id);
