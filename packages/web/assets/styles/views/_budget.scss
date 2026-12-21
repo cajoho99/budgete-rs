@@ -547,6 +547,41 @@
     }
   }
 
+  // Top-level categories use their own category color as background.
+  &__row--top {
+    td {
+      background: var(--row-bg);
+      color: var(--row-ink);
+      border-bottom-color: color-mix(in srgb, var(--row-ink) 18%, transparent);
+    }
+
+    td:first-child {
+      box-shadow: none;
+    }
+
+    .sheet__name-text,
+    .sheet__cat-chevron,
+    .sheet__carried,
+    .num,
+    .diff-neg,
+    .diff-pos {
+      color: inherit;
+    }
+
+    .envelope__dot {
+      box-shadow: 0 0 0 1.5px var(--row-ink);
+    }
+
+    .sheet__meter {
+      background: color-mix(in srgb, var(--row-ink) 25%, transparent);
+    }
+
+    .sheet__meter-fill,
+    .sheet__meter-fill--over {
+      background: var(--row-ink) !important;
+    }
+  }
+
   &__row--clickable {
     cursor: pointer;
 
@@ -559,11 +594,21 @@
     background: var(--bg-card-alt);
   }
 
+  &__row--top {
+    &.sheet__row--clickable:hover td {
+      background: color-mix(in srgb, var(--row-bg) 88%, var(--row-ink));
+    }
+
+    &.sheet__row--open td {
+      background: var(--row-bg);
+    }
+  }
+
   &__row--sub {
     td {
       padding-top: 6px;
       padding-bottom: 6px;
-      background: color-mix(in srgb, var(--kind-tint) 26%, var(--bg-card-alt));
+      background: var(--bg-card);
     }
 
     td:first-child {
@@ -584,7 +629,7 @@
 
     &.sheet__row--open td,
     &:hover td {
-      background: color-mix(in srgb, var(--kind-tint) 42%, var(--bg-card-alt));
+      background: var(--bg-hover);
     }
   }
 

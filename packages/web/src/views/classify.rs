@@ -60,7 +60,6 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
 
     let mut adding_sub_for: Signal<Option<Uuid>> = use_signal(|| None);
     let mut new_sub_name = use_signal(String::new);
-    let mut new_sub_color = use_signal(|| "#8ba56b".to_string());
     let mut new_sub_ignored = use_signal(|| false);
     let mut sub_error: Signal<Option<String>> = use_signal(|| None);
 
@@ -136,7 +135,8 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
             ));
             return;
         }
-        match create_category(name, new_sub_color(), Some(parent_id), new_sub_ignored()).await {
+        // Subcategories inherit the parent's color on the server.
+        match create_category(name, String::new(), Some(parent_id), new_sub_ignored()).await {
             Ok(_) => {
                 new_sub_name.set(String::new());
                 new_sub_ignored.set(false);
@@ -587,13 +587,6 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
                                                                         "aria-label": l.t("Subcategory name", "Underkategorins namn"),
                                                                         class: "input-std input-std--compact cat-node__input",
                                                                     }
-                                                                    input {
-                                                                        r#type: "color",
-                                                                        value: edit_color(),
-                                                                        oninput: move |e| edit_color.set(e.value()),
-                                                                        "aria-label": l.t("Colour", "Färg"),
-                                                                        class: "color-input color-input--md",
-                                                                    }
                                                                 }
                                                                 label {
                                                                     class: "checkbox-row checkbox-row--sm",
@@ -670,13 +663,6 @@ fn ClassifyView(focus: Option<Uuid>) -> Element {
                                                             oninput: move |e| new_sub_name.set(e.value()),
                                                             placeholder: l.t("Subcategory name", "Underkategorins namn"),
                                                             class: "input-std input-std--compact cat-node__input",
-                                                        }
-                                                        input {
-                                                            r#type: "color",
-                                                            value: new_sub_color(),
-                                                            oninput: move |e| new_sub_color.set(e.value()),
-                                                            "aria-label": l.t("Colour", "Färg"),
-                                                            class: "color-input color-input--md",
                                                         }
                                                     }
                                                     label {
