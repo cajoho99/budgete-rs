@@ -84,11 +84,18 @@ pub fn Transactions() -> Element {
                     let category = category_filter();
                     let start = date_from().parse::<NaiveDate>().ok();
                     let end = date_to().parse::<NaiveDate>().ok();
-                    let sources: BTreeSet<_> = all_txs.iter().filter(|t| !t.is_pending).map(|t| t.source.as_str()).collect();
+                    let sources: BTreeSet<_> = all_txs.iter().map(|t| t.source.as_str()).collect();
                     let linked = links_res().and_then(Result::ok);
+                    let total_count = all_txs.len();
+                    let has_filters = !query.is_empty()
+                        || !source.is_empty()
+                        || !category.is_empty()
+                        || start.is_some()
+                        || end.is_some()
+                        || !pf.is_empty()
+                        || !ff.is_empty();
                     let txs: Vec<Transaction> = all_txs
                         .iter()
-                        .filter(|tx| !tx.is_pending)
                         .filter(|tx| query.is_empty() || tx.description.to_lowercase().contains(&query))
                         .filter(|tx| source.is_empty() || tx.source == source)
                         .filter(|tx| start.is_none_or(|date| tx.date.is_some_and(|d| d >= date)))
@@ -142,8 +149,30 @@ pub fn Transactions() -> Element {
                                         }
                                     }
                                 }
+                                if has_filters {
+                                    button {
+                                        class: "btn-text",
+                                        onclick: move |_| {
+                                            search.set(String::new());
+                                            source_filter.set(String::new());
+                                            category_filter.set(String::new());
+                                            date_from.set(String::new());
+                                            date_to.set(String::new());
+                                            payer_filter.set(String::new());
+                                            for_filter.set(String::new());
+                                        },
+                                        {l.t("Clear filters", "Rensa filter")}
+                                    }
+                                }
                                 span { class: "tx-panel__count",
-                                    {l.s(format!("{count} in total"), format!("{count} totalt"))}
+                                    {if has_filters {
+                                        l.s(
+                                            format!("{count} of {total_count}"),
+                                            format!("{count} av {total_count}"),
+                                        )
+                                    } else {
+                                        l.s(format!("{total_count} in total"), format!("{total_count} totalt"))
+                                    }}
                                 }
                             },
                             div { class: "history-filters",
